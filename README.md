@@ -63,7 +63,7 @@ The full spec with diagrams is in [`docs/spec.html`](docs/spec.html).
 1. Make a **user for the tablet** (Settings → People → Users), for example `tablet`. Log in as it once and make a
    **long-lived access token** (profile → Security). You can revoke this token at any time without effect on other
    devices.
-2. Make a **dashboard for the tablet** with URL `tablet`. [`ha/tablet-dashboard.yaml`](ha/tablet-dashboard.yaml) is an
+2. Make a **dashboard for the tablet** with URL `dashboard-tablet` (Home Assistant needs a `-` in a dashboard URL). [`ha/tablet-dashboard.yaml`](ha/tablet-dashboard.yaml) is an
    example that you can paste in the raw configuration editor.
 
 ### 3. Tablet
@@ -85,7 +85,7 @@ with mode 600. On the tablet: AppLoad menu → *Reload* → **Home Assistant**.
 ```toml
 url        = "https://ha.example.com"   # external or LAN URL; https:// or http://
 token      = "<long-lived access token>"
-dashboard  = "tablet"                   # Lovelace url_path; empty = default dashboard
+dashboard  = "dashboard-tablet"         # Lovelace url_path; empty = default dashboard
 calendars  = ["calendar.family"]        # shown in the agenda; empty = all calendars
 writable   = ["calendar.family"]        # "+ Event" may add to these
 throttle_ms = 2000                      # min. time between two screen updates

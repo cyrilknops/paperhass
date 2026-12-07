@@ -31,7 +31,7 @@ Item {
             Text { text: "Settings"; font.pixelSize: app.fontL; font.bold: true }
 
             Text { text: "Dashboard (url_path, empty = default)"; font.pixelSize: app.fontS; color: app.grey }
-            Field { id: dash; placeholder: "tablet" }
+            Field { id: dash; placeholder: "dashboard-tablet" }
 
             Text { text: "Calendars"; font.pixelSize: app.fontM; font.bold: true }
             Text {

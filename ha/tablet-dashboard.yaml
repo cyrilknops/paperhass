@@ -1,6 +1,6 @@
 # Example Home Assistant dashboard made for the reMarkable (e-ink, 1404×1872).
 # In HA: Settings → Dashboards → Add dashboard → "New dashboard from scratch",
-# URL "tablet". Open it → ⋮ → Edit dashboard → ⋮ → Raw configuration editor → paste this.
+# URL "dashboard-tablet" (HA needs a "-" in the URL). Open it → ⋮ → Edit dashboard → ⋮ → Raw configuration editor → paste this.
 # Replace the entity ids with your own.
 #
 # Rules for a good e-ink dashboard:

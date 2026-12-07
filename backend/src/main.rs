@@ -5,6 +5,7 @@ mod config;
 mod ha;
 mod ipc;
 mod protocol;
+mod tls;
 
 #[cfg(test)]
 mod tests;
@@ -16,6 +17,7 @@ async fn main() {
         println!("paperhass-backend {}", env!("CARGO_PKG_VERSION"));
         return;
     }
+    tls::init();
     let Some(socket) = args.get(1) else {
         eprintln!("usage: paperhass-backend <appload-socket>");
         std::process::exit(2);

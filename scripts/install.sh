@@ -32,7 +32,7 @@ if ssh_ 'test -f /home/root/.config/paperhass/config.toml'; then
 else
   echo "→ Configuration"
   read -rp "Home Assistant URL (https://...): " url
-  read -rp "Dashboard url_path [tablet]: " dash; dash="${dash:-tablet}"
+  read -rp "Dashboard url_path [dashboard-tablet]: " dash; dash="${dash:-dashboard-tablet}"
   read -rsp "Long-lived access token (input hidden): " token; echo
   [ -n "$url" ] && [ -n "$token" ] || { echo "URL and token are required"; exit 1; }
   printf 'url = "%s"\ntoken = "%s"\ndashboard = "%s"\ncalendars = []\nwritable = []\n' "$url" "$token" "$dash" |
