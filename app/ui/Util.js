@@ -3,9 +3,9 @@
 
 // Keep in sync with backend/src/protocol.rs
 var F_HELLO = 1, F_REFRESH = 2, F_TOGGLE = 10, F_CALL = 11, F_CAL_RANGE = 20, F_CAL_CREATE = 21,
-    F_GET_SETTINGS = 30, F_SAVE_SETTINGS = 31;
+    F_GET_SETTINGS = 30, F_SAVE_SETTINGS = 31, F_ROBOT = 40, F_FEEDS = 41;
 var B_STATUS = 100, B_LAYOUT = 101, B_STATES = 102, B_CAL_EVENTS = 103, B_CAL_RESULT = 104,
-    B_SETTINGS = 105, B_ERROR = 106;
+    B_SETTINGS = 105, B_ERROR = 106, B_HOME = 107, B_FORECAST = 108, B_AGENDA = 109;
 
 var TAPPABLE = ["light", "switch", "fan", "input_boolean", "automation", "siren", "humidifier",
     "media_player", "cover", "scene", "script", "button", "input_button", "lock", "valve", "vacuum"];

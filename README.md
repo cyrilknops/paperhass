@@ -1,13 +1,30 @@
 # PaperHass
 
-Home Assistant on the reMarkable. A native [AppLoad](https://github.com/asivery/rm-appload) app that shows your
-Lovelace dashboard as e-ink tiles, lets you control entities, and shows and adds calendar events.
+Home Assistant on the reMarkable. A native [AppLoad](https://github.com/asivery/rm-appload) app, in landscape,
+with two designs:
 
-| Dashboard | Week agenda | New event |
+- **Thuis** (v0.2): the design of the *Thuis* panel (`thuis_app` integration): greeting, status, "Je bent in" room
+  card from your room tracker, Snelknoppen, Robbie, weather and agenda, and the pages Kamers, Klimaat, Energie and
+  Veiligheid. The config comes from Home Assistant itself (see below).
+- **Classic** (v0.1): any Lovelace dashboard as e-ink tiles. Used when the Thuis panel is not installed.
+
+![Thuis home screen](docs/screenshots/thuis.png)
+
+| Kamers | Klimaat | Veiligheid |
 |---|---|---|
-| ![dashboard](docs/screenshots/dashboard.png) | ![week](docs/screenshots/week.png) | ![event](docs/screenshots/event.png) |
+| ![kamers](docs/screenshots/kamers.png) | ![klimaat](docs/screenshots/klimaat.png) | ![veiligheid](docs/screenshots/veiligheid.png) |
 
 *Screenshots use sample data (rendered with the desktop mock in `dev/`).*
+
+## Thuis design: one source of truth
+
+The Thuis panel keeps its house config (labels, Snelknoppen, status entities, Robbie …) as constants at the top of
+`/thuis_app/thuis-app.js`. The backend downloads that file from your Home Assistant, cuts out the "house config"
+block and runs it in [boa](https://boajs.dev) (a JavaScript engine in Rust, with no network, DOM or file access, and
+with loop and recursion limits). It then builds the same rooms, labels and counts as the panel: devices per room,
+relay and power lights, KAON devices, "lampen aan", and your room from the room-presence tracker of the person that is
+linked to the token's user. Change Thuis, tap ↻ on the tablet, and the tablet follows. A copy is cached on the tablet
+(`thuis.json`) for an offline start.
 
 ## What it does
 
@@ -106,11 +123,15 @@ AppLoad PC emulator: `./scripts/build.sh pc`.
 
 ## Status and known limits
 
-- Version 0.1 is tested with the unit tests, the end-to-end test against a fake HA server and the desktop render.
-  It is **not yet tested on a real tablet**. The first device test checks: the Qt version in firmware 3.29,
-  the on-screen keyboard and the screen refresh.
+- v0.1 runs on a reMarkable 2 with firmware 3.29 (Qt 6.10). v0.2 is tested with unit tests, end-to-end tests
+  against a fake HA (also for the Thuis mode) and the desktop render, turned as on the tablet.
 - PaperHass has its own on-screen keyboard (QWERTY/AZERTY). If the reMarkable keyboard also opens, turn one off in Settings.
 - Conditional cards always show their inner card. Templates in markdown cards are not rendered.
+
+## Icons
+
+Material Design Icons 7.4.47 (`app/fonts/mdi.ttf`, Pictogrammers Free License: icons Apache 2.0, font OFL), the same
+`mdi:` names as Home Assistant.
 
 ## License
 

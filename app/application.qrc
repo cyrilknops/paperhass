@@ -1,5 +1,7 @@
 <RCC>
     <qresource>
+        <file>fonts/mdi.ttf</file>
+        <file>ui/Mdi.js</file>
         <file>ui/Util.js</file>
         <file>ui/cards/ButtonCard.qml</file>
         <file>ui/cards/CalendarCard.qml</file>
@@ -27,5 +29,27 @@
         <file>ui/pages/EventForm.qml</file>
         <file>ui/pages/SettingsPage.qml</file>
         <file>ui/pages/SetupHelp.qml</file>
+        <file>ui/thuis/Card.qml</file>
+        <file>ui/thuis/ClimateRow.qml</file>
+        <file>ui/thuis/DeviceTile.qml</file>
+        <file>ui/thuis/EnergieTab.qml</file>
+        <file>ui/thuis/EnergyStrip.qml</file>
+        <file>ui/thuis/FactList.qml</file>
+        <file>ui/thuis/Header.qml</file>
+        <file>ui/thuis/Icon.qml</file>
+        <file>ui/thuis/IconButton.qml</file>
+        <file>ui/thuis/KamersTab.qml</file>
+        <file>ui/thuis/KlimaatTab.qml</file>
+        <file>ui/thuis/Label.qml</file>
+        <file>ui/thuis/Pill.qml</file>
+        <file>ui/thuis/RobotCard.qml</file>
+        <file>ui/thuis/RoomCard.qml</file>
+        <file>ui/thuis/RoomSheet.qml</file>
+        <file>ui/thuis/SnelGrid.qml</file>
+        <file>ui/thuis/TabBar.qml</file>
+        <file>ui/thuis/ThuisShell.qml</file>
+        <file>ui/thuis/ThuisTab.qml</file>
+        <file>ui/thuis/VeiligheidTab.qml</file>
+        <file>ui/thuis/WeatherAgenda.qml</file>
     </qresource>
 </RCC>

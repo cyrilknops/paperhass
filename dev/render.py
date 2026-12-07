@@ -25,23 +25,30 @@ if view.status() != QQuickView.Ready:
     sys.exit(1)
 view.show()
 root = view.rootObject().findChild(object, "paperhass") or view.rootObject()
-steps = [("dashboard", None), ("calendar", None), ("week", None), ("event", None), ("settings", None)]
+steps = [("thuis", {}), ("kamers", {}), ("room", {"roomId": "office"}), ("klimaat", {}), ("energie", {}),
+         ("veiligheid", {}), ("calendar", {}), ("settings", {})]
+if "--classic" in sys.argv:
+    steps = [("thuis", {}), ("calendar", {}), ("settings", {})]
+if "--one" in sys.argv:
+    steps = [("thuis", {})]
 i = 0
 def shot():
     global i
     name = steps[i][0]
-    view.grabWindow().save(os.path.join(out, f"{i}-{name}.png"))
+    img = view.grabWindow()
+    from PySide6.QtGui import QTransform
+    if img.height() > img.width():  # the UI is turned 90°: turn the picture back for viewing
+        img = img.transformed(QTransform().rotate(-90))
+    img.save(os.path.join(out, f"{i}-{name}.png")); print("saved", name, flush=True)
     i += 1
     if i >= len(steps):
         app.quit(); return
-    nxt = steps[i][0]
     r = view.rootObject().property("appItem")
-    if nxt == "week":
-        r.setProperty("page", "calendar")
-        cal = r.findChild(object, "calendarPage"); cal.setProperty("week", True)
-    else:
-        r.setProperty("page", nxt)
-    QTimer.singleShot(400, shot)
+    page, extra = steps[i]
+    for k, v in extra.items():
+        r.setProperty(k, v)
+    r.setProperty("page", page)
+    QTimer.singleShot(500, shot)
 QTimer.singleShot(600, shot)
 app.exec()
 if problems:

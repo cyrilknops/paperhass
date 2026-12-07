@@ -27,7 +27,62 @@ fn state(id: &str, s: &str) -> Value {
 
 /// Fake HA. Reports every call_service to `calls`. Sends one state_changed after the first toggle.
 async fn fake_ha(listener: TcpListener, calls: mpsc::UnboundedSender<Value>) {
-    let (tcp, _) = listener.accept().await.unwrap();
+    fake_ha_with(listener, calls, None).await
+}
+
+/// Accept connections all the time: plain HTTP GETs for the Thuis panel file (like HA's static
+/// path) are answered here; the first other connection is the WebSocket API and is returned.
+async fn accept_ws(listener: TcpListener, panel: Option<&'static str>) -> tokio::net::TcpStream {
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    let (ws_tx, mut ws_rx) = mpsc::unbounded_channel();
+    tokio::spawn(async move {
+        loop {
+            let Ok((mut tcp, _)) = listener.accept().await else {
+                return;
+            };
+            let mut buf = [0u8; 64];
+            let n = tcp.peek(&mut buf).await.unwrap_or(0);
+            if buf[..n].starts_with(b"GET /thuis_app/") {
+                let mut req = vec![0u8; 4096];
+                let _ = tcp.read(&mut req).await;
+                let resp = match panel {
+                    Some(body) => format!("HTTP/1.1 200 OK\r\nContent-Type: text/javascript\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}", body.len(), body),
+                    None => "HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n".to_string(),
+                };
+                let _ = tcp.write_all(resp.as_bytes()).await;
+            } else if ws_tx.send(tcp).is_err() {
+                return;
+            }
+        }
+    });
+    ws_rx.recv().await.unwrap()
+}
+
+/// Registry and other answers for the Thuis mode.
+fn thuis_answer(m: &Value) -> Option<Value> {
+    Some(match m["type"].as_str()? {
+        "auth/current_user" => json!({"id": "u1", "name": "Alex"}),
+        "get_config" => json!({"time_zone": "Europe/Brussels"}),
+        "config/area_registry/list" => json!([
+            {"area_id": "kitchen", "name": "Keuken", "icon": "mdi:chef-hat", "floor_id": "main_floor"},
+            {"area_id": "bedroom", "name": "Slaapkamer", "icon": "mdi:bed", "floor_id": "upstairs"}]),
+        "config/floor_registry/list" => {
+            json!([{"floor_id": "main_floor", "name": "Downstairs", "level": 0}])
+        }
+        "config/device_registry/list" => json!([]),
+        "config/entity_registry/list" => json!([
+            {"entity_id": "light.kitchen", "area_id": "kitchen", "platform": "zha"},
+            {"entity_id": "switch.keuken", "area_id": "kitchen", "platform": "velbus"}]),
+        _ => return None,
+    })
+}
+
+async fn fake_ha_with(
+    listener: TcpListener,
+    calls: mpsc::UnboundedSender<Value>,
+    panel: Option<&'static str>,
+) {
+    let tcp = accept_ws(listener, panel).await;
     let ws = tokio_tungstenite::accept_async(tcp).await.unwrap();
     let (mut tx, mut rx) = ws.split();
     let send = |v: Value| Message::Text(v.to_string());
@@ -49,6 +104,9 @@ async fn fake_ha(listener: TcpListener, calls: mpsc::UnboundedSender<Value>) {
         serde_json::from_str(include_str!("../tests/fixtures/lovelace_masonry.json")).unwrap();
     while let Some(Ok(Message::Text(t))) = rx.next().await {
         let m: Value = serde_json::from_str(&t).unwrap();
+        if std::env::var("PAPERHASS_DEBUG").is_ok() {
+            eprintln!("[fake] {} {}", m["type"], m["service"]);
+        }
         let id = m["id"].as_u64().unwrap();
         let ok = |r: Value| json!({"id": id, "type": "result", "success": true, "result": r});
         match m["type"].as_str().unwrap() {
@@ -71,6 +129,9 @@ async fn fake_ha(listener: TcpListener, calls: mpsc::UnboundedSender<Value>) {
             "call_service" => {
                 calls.send(m.clone()).unwrap();
                 tx.send(send(ok(json!({"context": {}})))).await.unwrap();
+                if m["service"] != "toggle" {
+                    continue;
+                }
                 tx.send(send(json!({"id": sub_id, "type": "event", "event": {
                     "event_type": "state_changed",
                     "data": {"entity_id": "light.kitchen", "new_state": state("light.kitchen", "on")}
@@ -82,7 +143,10 @@ async fn fake_ha(listener: TcpListener, calls: mpsc::UnboundedSender<Value>) {
                 .send(send(json!({"id": id, "type": "pong"})))
                 .await
                 .unwrap(),
-            other => panic!("unexpected {other}"),
+            _ => match thuis_answer(&m) {
+                Some(r) => tx.send(send(ok(r))).await.unwrap(),
+                None => panic!("unexpected {}", m["type"]),
+            },
         }
     }
 }
@@ -187,4 +251,63 @@ async fn missing_config_reports_status() {
     front.send(F_HELLO, "");
     let s = wait_for(&mut front_rx, B_STATUS, |v| v["state"] == "no_config").await;
     assert!(s["message"].as_str().unwrap().contains("cannot read"));
+}
+
+/// Thuis mode end to end: the backend downloads the panel file from the fake HA, runs its config,
+/// reads the registries and sends the home model; a state change updates only the changed sections.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn thuis_mode_flow() {
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let (calls_tx, mut calls_rx) = mpsc::unbounded_channel();
+    tokio::spawn(fake_ha_with(
+        listener,
+        calls_tx,
+        Some(include_str!("../tests/fixtures/thuis-sample.js")),
+    ));
+
+    let dir = std::env::temp_dir().join(format!("paperhass-thuis-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let cfg = dir.join("config.toml");
+    std::fs::write(&cfg, format!("url = \"http://127.0.0.1:{port}\"\ntoken = \"secret\"\ndashboard = \"tablet\"\nthrottle_ms = 100\n")).unwrap();
+
+    let (a, b) = ipc::socketpair();
+    let (backend_tx, backend_rx) = ipc::start(a);
+    let (_front_tx, mut front_rx) = ipc::start(b);
+    let front = AppLoadFront(b);
+    tokio::spawn(App::new(cfg.clone(), backend_tx).run(backend_rx));
+    front.send(F_HELLO, "");
+
+    wait_for(&mut front_rx, B_HOME, |v| {
+        v["section"] == "mode" && v["data"] == "thuis"
+    })
+    .await;
+    let floors = wait_for(&mut front_rx, B_HOME, |v| v["section"] == "floors").await;
+    let kitchen = &floors["data"][0]["areas"][0];
+    assert_eq!(kitchen["name"], "Keuken");
+    assert_eq!(kitchen["icon"], "mdi:chef-hat");
+    assert_eq!(kitchen["devices"].as_array().unwrap().len(), 1); // switch.keuken has no state
+    let facts = wait_for(&mut front_rx, B_HOME, |v| v["section"] == "facts").await;
+    assert_eq!(facts["data"][0]["value"], "0");
+    assert!(
+        dir.join("thuis.json").exists(),
+        "config cached for offline start"
+    );
+
+    // toggle -> state_changed -> new facts section with 1 lamp on
+    front.send_json(F_TOGGLE, &json!({"entity_id": "light.kitchen"}));
+    let mut saw_toggle = false;
+    while let Ok(Some(c)) = tokio::time::timeout(Duration::from_secs(5), calls_rx.recv()).await {
+        if c["service"] == "toggle" {
+            saw_toggle = true;
+            break;
+        }
+    }
+    assert!(saw_toggle);
+    let facts = wait_for(&mut front_rx, B_HOME, |v| {
+        v["section"] == "facts" && v["data"][0]["value"] == "1"
+    })
+    .await;
+    assert_eq!(facts["data"][0]["label"], "lamp aan");
+    std::fs::remove_dir_all(dir).ok();
 }
