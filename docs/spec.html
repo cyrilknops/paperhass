@@ -1,0 +1,237 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>PaperHass spec</title>
+<meta name="claude:search" content="A technical specification for a reMarkable 2 app that shows and controls a Home Assistant dashboard and calendar. It has an architecture diagram, a connection sequence diagram, a card mapping table, requirements, phases and open questions. Similar to an engineering design document or RFC.">
+<style>
+/* VOICE: engineering datasheet, calm and exact
+   IDEA: a printed spec sheet for an e-ink device
+   PICTURE: architecture diagram of tablet, backend, HA
+   COLOUR+TYPE: cobalt strip, white, black, pale zones; Space Grotesk + Inter
+   LAYOUT: narrow title strip, then dense sections with tables and two diagrams */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0a0d18);--ink:light-dark(#0b0b0f,#e8ebf5);--mut:light-dark(#4a5068,#9aa3c0);--zone:light-dark(#eef2ff,#141a2e);--line:light-dark(#c9d2f0,#2a3352);--co:#1240e0;--co2:light-dark(#1240e0,#7d9bff)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Space Grotesk",Inter,sans-serif;line-height:1.1;text-wrap:balance;margin:0 0 .5em}
+h2{font-size:26px;margin-top:0}h3{font-size:18px}
+.band{padding:clamp(28px,4vw,56px) max(5vw,16px)}.wrap{max-width:1180px;margin:0 auto}
+.fig{position:relative;min-height:340px}.fig>svg{position:absolute;inset:0;width:100%;height:100%}
+pre,.scroll{overflow-x:auto}code{overflow-wrap:anywhere;font-size:.92em}html{scroll-padding-top:72px}
+table{border-collapse:collapse;width:100%;font-size:15px}th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--line);vertical-align:top}th{font-weight:600;background:var(--zone)}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;font-weight:600}.stack td:empty{display:none}}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600&family=Space+Grotesk:wght@500;600&display=swap" rel="stylesheet">
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+
+<style>
+.top{background:var(--co);color:#fff}.top h1{font-size:clamp(32px,5vw,48px);margin:0}.top p{max-width:70ch;margin:.6em 0 0;color:#dfe6ff}
+.meta{display:flex;flex-wrap:wrap;gap:8px 22px;margin-top:18px;font-size:14px;color:#dfe6ff}.meta b{color:#fff;font-weight:600}
+nav.scroll{display:flex;gap:18px;padding:12px max(5vw,16px);border-bottom:1px solid var(--line);font-size:14px;white-space:nowrap}
+nav a{color:var(--co2);text-decoration:none}nav a:hover{text-decoration:underline}
+@media(min-width:900px){nav.scroll{position:sticky;top:0;background:var(--bg);z-index:2}}
+</style>
+<header class="band top"><div class="wrap">
+<h1>PaperHass: Home Assistant on the reMarkable 2</h1>
+<p>A native AppLoad app. It shows your existing Lovelace dashboard as e-ink tiles, lets you control entities, and shows and adds calendar events. Status: draft spec for your approval.</p>
+<div class="meta"><span><b>Device</b> reMarkable 2 (armv7), firmware 3.29, dev mode</span><span><b>HA</b> own home, external HTTPS</span><span><b>Repo</b> cyrilknops/paperhass</span><span><b>Backend</b> Rust, runs on the tablet</span><span><b>Date</b> 7 Dec 2026</span></div>
+</div></header>
+<nav class="scroll"><a href="#summary">Summary</a><a href="#arch">Architecture</a><a href="#flow">Connection</a><a href="#layout">Layout mapping</a><a href="#calendar">Calendar</a><a href="#req">Requirements</a><a href="#config">Config and security</a><a href="#phases">Phases</a><a href="#plan">Plan</a><a href="#open">Decisions</a></nav>
+
+<style>.sum{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:14px}.sum div{background:var(--zone);padding:16px 18px;border-left:3px solid var(--co2)}.sum h3{margin-bottom:.3em}.sum p{margin:0;color:var(--mut);font-size:15px}</style>
+<section class="band" id="summary"><div class="wrap">
+<h2>Decision: build a native app, because nothing for reMarkable exists</h2>
+<p>No current project shows a Home Assistant dashboard on a reMarkable with control. The TRMNL KOReader app shows only a static image. We build a new AppLoad app with a QML frontend and a small backend process.</p>
+<div class="sum">
+<div><h3>View</h3><p>Read your Lovelace dashboard. Convert known cards to native QML tiles. Live state updates.</p></div>
+<div><h3>Control</h3><p>Tap a tile to toggle or open a detail panel. The app sends service calls through the WebSocket API.</p></div>
+<div><h3>Calendar</h3><p>Day and week agenda from HA calendar entities. Add events from the tablet.</p></div>
+</div>
+</div></section>
+
+<style>#arch{background:var(--zone)}.fig.arch{min-height:380px}.note{color:var(--mut);font-size:14px;margin-top:10px}</style>
+<section class="band" id="arch"><div class="wrap">
+<h2>Architecture: QML frontend, Rust backend, HA WebSocket API</h2>
+<p>The QML frontend does not connect to the network. The backend holds the TLS connection and the token. They exchange JSON messages through the AppLoad message channel.</p>
+<div class="fig arch"><svg id="archSvg" role="img" aria-label="Architecture diagram"></svg></div>
+<p class="note">Why a backend: the QML runtime in xochitl possibly has no QtWebSockets module, and the firmware TLS stack can change with updates. A static Rust binary (rustls, tokio-tungstenite) has no dependency on the firmware libraries.</p>
+</div></section>
+
+<section class="band" id="flow"><div class="wrap">
+<h2>Connection: connect, subscribe, and reconnect after sleep</h2>
+<p>The rM2 goes to sleep often. When it wakes, the backend reconnects, gets the full state again, and sends one snapshot to the frontend. This prevents many small screen refreshes.</p>
+<div class="fig"><svg id="flowSvg" role="img" aria-label="Connection sequence diagram"></svg></div>
+</div></section>
+
+<style>#layout{background:var(--zone)}</style>
+<section class="band" id="layout"><div class="wrap">
+<h2>Layout mapping: known cards become native tiles</h2>
+<p>The backend reads the dashboard with <code>lovelace/config</code> (with <code>url_path</code>). It converts each card to a tile model. A card type that the app does not know shows as a "not supported" tile with its title, so the layout stays the same.</p>
+<table class="stack"><thead><tr><th>Lovelace card</th><th>Native tile</th><th>Tap action</th><th>Phase</th></tr></thead><tbody>
+<tr><td>entities</td><td>List of rows with name and state</td><td>Toggle per row</td><td>1</td></tr>
+<tr><td>tile, button</td><td>Large square tile with icon and state</td><td>Toggle or tap_action</td><td>1</td></tr>
+<tr><td>light</td><td>Tile with brightness bar</td><td>Toggle; detail panel with steps 0–100%</td><td>1</td></tr>
+<tr><td>thermostat</td><td>Current and target temperature</td><td>+ / − buttons (0.5 °C)</td><td>2</td></tr>
+<tr><td>glance, sensor</td><td>Compact value grid</td><td>None</td><td>1</td></tr>
+<tr><td>calendar</td><td>Agenda view</td><td>Open calendar page</td><td>2</td></tr>
+<tr><td>vertical-stack, horizontal-stack, grid</td><td>Container</td><td>n/a</td><td>1</td></tr>
+<tr><td>sections view</td><td>Columns of containers</td><td>n/a</td><td>2</td></tr>
+<tr><td>custom:* and others</td><td>"Not supported" tile</td><td>None</td><td>1</td></tr>
+</tbody></table>
+</div></section>
+
+<section class="band" id="calendar"><div class="wrap">
+<h2>Calendar: read with get_events, write with create_event</h2>
+<table class="stack"><thead><tr><th>Function</th><th>HA call</th><th>Notes</th></tr></thead><tbody>
+<tr><td>List calendars</td><td><code>get_states</code>, filter <code>calendar.*</code></td><td>You select which calendars show, in the config.</td></tr>
+<tr><td>Day / week agenda</td><td><code>call_service calendar.get_events</code> with <code>return_response</code></td><td>Window: selected day or ISO week. Refresh on wake and every 15 min.</td></tr>
+<tr><td>Add event</td><td><code>call_service calendar.create_event</code></td><td>Fields: calendar, title, date, start/end or all-day, description. Only calendars that support create.</td></tr>
+<tr><td>Input</td><td>On-screen keyboard</td><td>Use the xochitl keyboard if QML gets it; if not, a simple QML keyboard (see open questions).</td></tr>
+</tbody></table>
+</div></section>
+
+<style>#req{background:var(--zone)}</style>
+<section class="band" id="req"><div class="wrap">
+<h2>Requirements</h2>
+<table class="stack"><thead><tr><th>ID</th><th>Requirement</th><th>Type</th></tr></thead><tbody>
+<tr><td>F1</td><td>The app must start from the AppLoad menu as a fullscreen app.</td><td>Function</td></tr>
+<tr><td>F2</td><td>The app must show the selected Lovelace dashboard with the mapping above.</td><td>Function</td></tr>
+<tr><td>F3</td><td>A tap on a controllable tile must send the service call within 1 s on Wi-Fi.</td><td>Function</td></tr>
+<tr><td>F4</td><td>The app must show day and week agenda views and add events.</td><td>Function</td></tr>
+<tr><td>F5</td><td>The app must show the connection status and the time of the last update.</td><td>Function</td></tr>
+<tr><td>E1</td><td>No animations. Group state changes and refresh the screen at most every 2 s.</td><td>E-ink</td></tr>
+<tr><td>E2</td><td>Use black, white and two greys only. Minimum touch target 120 px (≈ 10 mm at 226 DPI).</td><td>E-ink</td></tr>
+<tr><td>E3</td><td>Do a full refresh on wake and on page change, to remove ghosting.</td><td>E-ink</td></tr>
+<tr><td>N1</td><td>The backend must reconnect with back-off (1, 2, 5, 10, 30 s) after a disconnect or wake.</td><td>Reliability</td></tr>
+<tr><td>N2</td><td>A firmware update can remove XOVI. The install script must restore the app in one command.</td><td>Reliability</td></tr>
+<tr><td>N3</td><td>The app must not change the stock reMarkable functions or notebooks.</td><td>Safety</td></tr>
+</tbody></table>
+</div></section>
+
+<section class="band" id="config"><div class="wrap">
+<h2>Config and security: one file, token stays on the device</h2>
+<pre><code># /home/root/.config/paperhass/config.toml  (chmod 600)
+url        = "https://ha.example.com"     # your external HTTPS URL
+token      = "&lt;long-lived access token&gt;"
+dashboard  = "tablet"                     # Lovelace url_path of the tablet dashboard
+calendars  = ["calendar.family", "calendar.work"]   # shown in agenda (empty = all)
+writable   = ["calendar.family"]          # allowed for "add event"
+</code></pre>
+<p>The calendar lists are configurable. The settings page on the tablet also shows all <code>calendar.*</code> entities with check boxes, and saves the result to this file.</p>
+<p>Use a separate HA user for the tablet with a dedicated long-lived token, so you can revoke it alone. The backend verifies the TLS certificate. It never logs the token. The installer asks for the values and writes the file; the token does not go into the repo.</p>
+</div></section>
+
+<style>#phases{background:var(--zone)}.ph{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));gap:14px}.ph div{background:var(--bg);padding:16px 18px;border-top:3px solid var(--co2)}.ph ul{margin:.4em 0 0;padding-left:1.1em;font-size:15px}</style>
+<section class="band" id="phases"><div class="wrap">
+<h2>Phases</h2>
+<div class="ph">
+<div><h3>0. Spike (1–2 days)</h3><ul><li>Hello-world AppLoad app on your rM2</li><li>Confirm Qt version and keyboard</li><li>Backend connects to HA over HTTPS</li></ul></div>
+<div><h3>1. View and control</h3><ul><li>Dashboard read and mapping (phase 1 cards)</li><li>Live updates, toggle</li><li>Status bar, reconnect</li></ul></div>
+<div><h3>2. Calendar and more cards</h3><ul><li>Day / week agenda</li><li>Add event form</li><li>Thermostat, sections view</li></ul></div>
+<div><h3>3. Optional HA integration</h3><ul><li>Tablet as HA device: battery, Wi-Fi, last seen</li><li>Service to show a message on the tablet</li></ul></div>
+</div>
+</div></section>
+
+<style>.pl td:first-child{white-space:nowrap;font-weight:600}pre.tree{background:var(--zone);padding:14px 16px;font-size:14px;line-height:1.45}</style>
+<section class="band" id="plan"><div class="wrap">
+<h2>Plan: one repo, two build targets, one install script</h2>
+<h3>Repo layout</h3>
+<pre class="tree"><code>cyrilknops/paperhass
+├── app/                     QML frontend (AppLoad app)
+│   ├── manifest.json        AppLoad manifest, backend = paperhass-backend
+│   ├── icon.png
+│   ├── main.qml             page stack, status bar, refresh control
+│   ├── pages/               Dashboard.qml · Calendar.qml · EventForm.qml · Settings.qml
+│   └── tiles/               EntityRow · Tile · LightTile · Glance · Thermostat · Unsupported
+├── backend/                 Rust crate (runs on the tablet)
+│   ├── src/config.rs        TOML config, chmod 600 check
+│   ├── src/ha/ws.rs         WebSocket client: auth, subscribe_entities, call_service, back-off
+│   ├── src/ha/lovelace.rs   card → tile model mapping
+│   ├── src/calendar.rs      get_events / create_event
+│   ├── src/ipc.rs           AppLoad backend message protocol
+│   ├── src/throttle.rs      2 s snapshot grouping
+│   └── tests/fixtures/      sample Lovelace JSON, sample states
+├── ha/tablet-dashboard.yaml example dashboard made for the tablet
+├── scripts/                 build-rm2.sh · install.sh (SSH, 10.11.99.1 or IP) · uninstall.sh
+├── .github/workflows/ci.yml cargo test · clippy · armv7 build · qmllint · release zip
+└── README.md</code></pre>
+<h3>Steps</h3>
+<table class="stack pl"><thead><tr><th>Step</th><th>Work</th><th>Done when</th></tr></thead><tbody>
+<tr><td>0.1</td><td>Spike: hello-world QML app + Rust backend that echoes a message, on your rM2.</td><td>The app opens from AppLoad and shows the backend reply.</td></tr>
+<tr><td>0.2</td><td>Spike: backend connects to your HA over HTTPS and gets <code>get_states</code>.</td><td>The entity count shows on the tablet.</td></tr>
+<tr><td>0.3</td><td>Spike: test the on-screen keyboard in an AppLoad TextField.</td><td>Decision: xochitl keyboard or own QML keyboard.</td></tr>
+<tr><td>1.1</td><td>Backend: config, WebSocket client, reconnect, throttle. Unit tests.</td><td>Tests pass. Survives sleep/wake on device.</td></tr>
+<tr><td>1.2</td><td>Backend: Lovelace mapping for phase 1 cards. Fixture tests.</td><td>Your tablet dashboard converts without errors.</td></tr>
+<tr><td>1.3</td><td>Frontend: Dashboard page, phase 1 tiles, status bar, tap to toggle.</td><td>Lights and switches toggle from the tablet.</td></tr>
+<tr><td>1.4</td><td>Example tablet dashboard YAML + README.</td><td>You can make the dashboard in HA in 5 min.</td></tr>
+<tr><td>2.1</td><td>Calendar: agenda day/week, settings page for calendar selection.</td><td>Events of the selected calendars show.</td></tr>
+<tr><td>2.2</td><td>Calendar: add-event form.</td><td>New event shows in HA.</td></tr>
+<tr><td>2.3</td><td>Thermostat tile and sections view.</td><td>Climate control works.</td></tr>
+<tr><td>2.4</td><td>CI release zip + install script. Open the PR.</td><td>One command installs the app on a clean rM2.</td></tr>
+</tbody></table>
+<p class="note">Development: the QML runs in the AppLoad PC emulator on your computer, so most work does not need the tablet. The device is needed for steps 0.x and for the final tests.</p>
+</div></section>
+
+<section class="band" id="open"><div class="wrap">
+<h2>Decisions</h2>
+<table class="stack"><thead><tr><th>#</th><th>Question</th><th>Decision</th></tr></thead><tbody>
+<tr><td>Q1</td><td>Firmware and AppLoad</td><td>Firmware 3.29 (AppLoad needs 3.22+, arm32 build). XOVI + AppLoad install status: to confirm.</td></tr>
+<tr><td>Q2</td><td>Dashboard</td><td>A separate dashboard <code>tablet</code>, made for e-ink. The repo gives an example YAML. Any url_path works.</td></tr>
+<tr><td>Q3</td><td>Calendars</td><td>Configurable: <code>calendars</code> and <code>writable</code> lists, also set from the settings page.</td></tr>
+<tr><td>Q4</td><td>Repo name</td><td><code>cyrilknops/paperhass</code></td></tr>
+<tr><td>Q5</td><td>Backend language</td><td>Rust, cross-compiled to armv7. The binary runs on the tablet.</td></tr>
+</tbody></table>
+<p class="note">Sources used for this spec: rm-appload (asivery), reTaskable and Scanly (AppLoad app examples), TRMNL KOReader guide, Home Assistant WebSocket API.</p>
+</div></section>
+
+<script>
+{
+const css=n=>getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+function box(x,y,w,h,t,sub,fill,ink,stroke){return `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="6" fill="${fill}" stroke="${stroke}" stroke-width="1.5"/><text x="${x+w/2}" y="${y+h/2-(sub?6:-5)}" text-anchor="middle" font-size="14" font-weight="600" fill="${ink}" font-family="Space Grotesk,Inter,sans-serif">${esc(t)}</text>`+(sub?`<text x="${x+w/2}" y="${y+h/2+14}" text-anchor="middle" font-size="12" fill="${ink}" opacity=".75">${esc(sub)}</text>`:'')}
+function arrow(x1,y1,x2,y2,lbl,c){const mx=(x1+x2)/2,my=(y1+y2)/2;return `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${c}" stroke-width="1.6" marker-end="url(#ah)"/>`+(lbl?`<text x="${mx}" y="${my-7}" text-anchor="middle" font-size="12" fill="${c}">${esc(lbl)}</text>`:'')}
+const arch=document.getElementById('archSvg');
+function drawArch(){
+ const W=arch.clientWidth,H=arch.clientHeight,ink=css('--ink'),zone=css('--bg'),line=css('--line'),co=css('--co2');
+ const narrow=W<620;const defs=`<defs><marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0L10,5L0,10z" fill="${co}"/></marker></defs>`;
+ let s=defs;
+ if(narrow){
+  const w=W-40,x=20,h=58;
+  s+=`<rect x="8" y="8" width="${W-16}" height="${2*h+70}" rx="8" fill="none" stroke="${co}" stroke-dasharray="5 4"/><text x="16" y="26" font-size="12" fill="${co}">reMarkable 2</text>`;
+  s+=box(x,34,w,h,'QML frontend','AppLoad, tiles, agenda',zone,ink,line)+arrow(W/2,34+h,W/2,34+h+26,'',co)+box(x,34+h+28,w,h,'Rust backend','WebSocket, TLS, mapping',zone,ink,line);
+  s+=arrow(W/2,34+2*h+28,W/2,H-74,'wss (HTTPS)',co)+box(x,H-72,w,h,'Home Assistant','external HTTPS URL',zone,ink,line);
+ }else{
+  const h=88,y=(H-h)/2,bw=Math.min(210,(W-140)/3);
+  const x1=30,x2=x1+bw+60,x3=W-30-bw;
+  s+=`<rect x="14" y="${y-46}" width="${x2+bw-14+16}" height="${h+92}" rx="8" fill="none" stroke="${co}" stroke-dasharray="5 4"/><text x="24" y="${y-26}" font-size="12" fill="${co}">reMarkable 2 (xochitl + XOVI + AppLoad)</text>`;
+  s+=box(x1,y,bw,h,'QML frontend','tiles, agenda, forms',zone,ink,line);
+  s+=box(x2,y,bw,h,'Rust backend','WebSocket, TLS, mapping',zone,ink,line);
+  s+=box(x3,y,bw,h,'Home Assistant','external HTTPS URL',zone,ink,line);
+  s+=arrow(x1+bw,y+h/2-10,x2,y+h/2-10,'JSON msg',co)+arrow(x2,y+h/2+14,x1+bw,y+h/2+14,'',co);
+  s+=arrow(x2+bw,y+h/2-10,x3,y+h/2-10,'wss + token',co)+arrow(x3,y+h/2+14,x2+bw,y+h/2+14,'',co);
+  s+=`<text x="${x3+bw/2}" y="${y+h+30}" text-anchor="middle" font-size="12" fill="${ink}" opacity=".7">lovelace/config · subscribe_entities · call_service</text>`;
+ }
+ arch.innerHTML=s;}
+const roA=new ResizeObserver(drawArch);roA.observe(arch);
+
+const flow=document.getElementById('flowSvg');
+const steps=[['B','H','auth (token)'],['B','H','lovelace/config'],['B','H','subscribe_entities'],['H','B','state changes'],['B','F','snapshot (max every 2 s)'],['F','B','tap: toggle light'],['B','H','call_service'],['D','B','wake from sleep'],['B','H','reconnect + resubscribe']];
+function drawFlow(){
+ const W=flow.clientWidth,H=flow.clientHeight,ink=css('--ink'),co=css('--co2'),line=css('--line'),bg=css('--zone');
+ const short=W<520;const cols={D:.08,F:.32,B:.6,H:.9};const names={D:short?'Device':'rM2 power',F:'QML',B:'Backend',H:'HA'};
+ let s=`<defs><marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0L10,5L0,10z" fill="${co}"/></marker></defs>`;
+ for(const k in cols){const x=cols[k]*W;s+=`<rect x="${x-42}" y="6" width="84" height="26" rx="4" fill="${bg}" stroke="${line}"/><text x="${x}" y="24" text-anchor="middle" font-size="13" font-weight="600" fill="${ink}">${names[k]}</text><line x1="${x}" y1="32" x2="${x}" y2="${H-6}" stroke="${line}" stroke-dasharray="3 4"/>`;}
+ const gap=(H-50)/steps.length;
+ steps.forEach(([a,b,l],i)=>{const y=50+i*gap+gap/2,x1=cols[a]*W,x2=cols[b]*W,d=x2>x1?-6:6;s+=`<line x1="${x1}" y1="${y}" x2="${x2+d}" y2="${y}" stroke="${co}" stroke-width="1.6" marker-end="url(#ah)"/><text x="${(x1+x2)/2}" y="${y-6}" text-anchor="middle" font-size="${short?11:12}" fill="${ink}">${esc(l)}</text>`;});
+ flow.innerHTML=s;}
+const roF=new ResizeObserver(drawFlow);roF.observe(flow);
+new MutationObserver(()=>{drawArch();drawFlow()}).observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']});
+}
+</script>
+</body>
+</html>

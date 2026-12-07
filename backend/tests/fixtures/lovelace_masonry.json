@@ -1,0 +1,41 @@
+{
+  "title": "Tablet",
+  "views": [
+    {
+      "title": "Home",
+      "path": "home",
+      "cards": [
+        {
+          "type": "entities",
+          "title": "Lights",
+          "entities": [
+            "light.living",
+            { "entity": "light.kitchen", "name": "Kitchen" },
+            { "type": "divider" },
+            "switch.coffee"
+          ]
+        },
+        { "type": "light", "entity": "light.kitchen" },
+        {
+          "type": "button",
+          "name": "Movie",
+          "tap_action": { "action": "perform-action", "perform_action": "scene.turn_on", "target": { "entity_id": "scene.movie" } }
+        },
+        { "type": "custom:mushroom-chips-card", "chips": [] },
+        {
+          "type": "horizontal-stack",
+          "cards": [
+            { "type": "thermostat", "entity": "climate.living" },
+            { "type": "sensor", "entity": "sensor.outside_temperature", "name": "Outside" }
+          ]
+        }
+      ]
+    },
+    {
+      "title": "Agenda",
+      "cards": [
+        { "type": "calendar", "entities": ["calendar.family", "calendar.work"] }
+      ]
+    }
+  ]
+}
