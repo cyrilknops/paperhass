@@ -1,0 +1,26 @@
+{
+  "views": [
+    {
+      "type": "sections",
+      "title": "Rooms",
+      "sections": [
+        {
+          "type": "grid",
+          "cards": [
+            { "type": "heading", "heading": "Living" },
+            { "type": "tile", "entity": "light.living" },
+            { "type": "tile", "entity": "cover.living", "name": "Blinds" }
+          ]
+        },
+        {
+          "type": "grid",
+          "cards": [
+            { "type": "heading", "heading": "Garden" },
+            { "type": "tile", "entity": "switch.garden_lights" }
+          ]
+        },
+        { "type": "grid", "cards": [] }
+      ]
+    }
+  ]
+}

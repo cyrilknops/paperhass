@@ -1,0 +1,31 @@
+<RCC>
+    <qresource>
+        <file>ui/Util.js</file>
+        <file>ui/cards/ButtonCard.qml</file>
+        <file>ui/cards/CalendarCard.qml</file>
+        <file>ui/cards/CardLoader.qml</file>
+        <file>ui/cards/EntitiesCard.qml</file>
+        <file>ui/cards/GlanceCard.qml</file>
+        <file>ui/cards/GridCard.qml</file>
+        <file>ui/cards/HeadingCard.qml</file>
+        <file>ui/cards/MarkdownCard.qml</file>
+        <file>ui/cards/SensorCard.qml</file>
+        <file>ui/cards/StackCard.qml</file>
+        <file>ui/cards/ThermostatCard.qml</file>
+        <file>ui/cards/TileCard.qml</file>
+        <file>ui/cards/UnsupportedCard.qml</file>
+        <file>ui/components/Btn.qml</file>
+        <file>ui/components/CardFrame.qml</file>
+        <file>ui/components/EntityRow.qml</file>
+        <file>ui/components/Field.qml</file>
+        <file>ui/components/Keyboard.qml</file>
+        <file>ui/components/LightPanel.qml</file>
+        <file>ui/components/Pager.qml</file>
+        <file>ui/main.qml</file>
+        <file>ui/pages/CalendarPage.qml</file>
+        <file>ui/pages/DashboardPage.qml</file>
+        <file>ui/pages/EventForm.qml</file>
+        <file>ui/pages/SettingsPage.qml</file>
+        <file>ui/pages/SetupHelp.qml</file>
+    </qresource>
+</RCC>
