@@ -1,0 +1,6 @@
+backend/target/
+dist/
+shots/
+dev/__pycache__/
+*.zip
+config.toml
