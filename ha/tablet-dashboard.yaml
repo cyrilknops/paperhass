@@ -1,0 +1,60 @@
+# Example Home Assistant dashboard made for the reMarkable (e-ink, 1404×1872).
+# In HA: Settings → Dashboards → Add dashboard → "New dashboard from scratch",
+# URL "tablet". Open it → ⋮ → Edit dashboard → ⋮ → Raw configuration editor → paste this.
+# Replace the entity ids with your own.
+#
+# Rules for a good e-ink dashboard:
+# - Use the cards PaperHass knows: tile, entities, glance, button, light, sensor,
+#   thermostat, weather-forecast, calendar, heading, markdown (no templates),
+#   vertical-stack, horizontal-stack, grid, sections.
+# - Few cards per view; use more views instead of long pages.
+# - Other cards show as "not supported" on the tablet.
+title: Tablet
+views:
+  - title: Home
+    path: home
+    cards:
+      - type: vertical-stack
+        title: Living room
+        cards:
+          - type: tile
+            entity: light.living_room
+          - type: tile
+            entity: light.reading_lamp
+      - type: thermostat
+        entity: climate.living_room
+      - type: entities
+        title: Kitchen
+        entities:
+          - light.kitchen
+          - entity: switch.coffee_machine
+            name: Coffee machine
+          - cover.kitchen_blinds
+      - type: glance
+        title: Outside
+        columns: 3
+        entities:
+          - entity: sensor.outside_temperature
+            name: Temp
+          - entity: sensor.outside_humidity
+            name: Humidity
+          - entity: weather.home
+            name: Weather
+      - type: button
+        name: Good night
+        tap_action:
+          action: perform-action
+          perform_action: scene.turn_on
+          target:
+            entity_id: scene.good_night
+      - type: calendar
+        title: Next up
+        entities:
+          - calendar.family
+  - title: Garden
+    path: garden
+    cards:
+      - type: tile
+        entity: switch.garden_lights
+      - type: tile
+        entity: switch.irrigation

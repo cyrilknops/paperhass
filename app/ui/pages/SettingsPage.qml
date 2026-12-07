@@ -1,0 +1,69 @@
+import QtQuick 2.5
+import "../Util.js" as U
+import "../components"
+
+Item {
+    id: sp
+    property var show: []
+    property var write: []
+
+    function copy() {
+        dash.text = app.settings.dashboard || ""
+        show = (app.settings.calendars || []).slice()
+        write = (app.settings.writable || []).slice()
+    }
+    function flip(list, id) {
+        var l = list.slice(), i = l.indexOf(id)
+        if (i >= 0) l.splice(i, 1); else l.push(id)
+        return l
+    }
+    onVisibleChanged: if (visible) copy()
+    Connections { target: app; function onSettingsChanged() { if (sp.visible) sp.copy() } }
+
+    Pager {
+        id: pager
+        anchors { fill: parent; margins: app.pad }
+        contentHeight: col.height + app.pad
+        Column {
+            id: col
+            width: pager.width - app.target - app.gap
+            spacing: app.gap
+            Text { text: "Settings"; font.pixelSize: app.fontL; font.bold: true }
+
+            Text { text: "Dashboard (url_path, empty = default)"; font.pixelSize: app.fontS; color: app.grey }
+            Field { id: dash; placeholder: "tablet" }
+
+            Text { text: "Calendars"; font.pixelSize: app.fontM; font.bold: true }
+            Text {
+                width: parent.width; wrapMode: Text.Wrap; font.pixelSize: app.fontS - 4; color: app.grey
+                text: "Show: the calendar is in the agenda (none selected = all). Add: you can add events to it."
+            }
+            Repeater {
+                model: app.settings.available || []
+                Row {
+                    spacing: app.gap
+                    Text { width: col.width - 2 * 180 - 2 * app.gap; height: app.target; verticalAlignment: Text.AlignVCenter
+                           elide: Text.ElideRight; text: modelData.name; font.pixelSize: app.fontS }
+                    Btn { width: 180; text: "Show"; checked: sp.show.indexOf(modelData.id) >= 0; onClicked: sp.show = sp.flip(sp.show, modelData.id) }
+                    Btn { width: 180; text: "Add"; enabled: modelData.can_create; checked: sp.write.indexOf(modelData.id) >= 0
+                          onClicked: sp.write = sp.flip(sp.write, modelData.id) }
+                }
+            }
+            Text { visible: (app.settings.available || []).length === 0; text: "No calendar entities found."; font.pixelSize: app.fontS; color: app.grey }
+
+            Text { text: "Keyboard"; font.pixelSize: app.fontM; font.bold: true }
+            Btn { text: app.useOwnKeyboard ? "PaperHass keyboard: on" : "PaperHass keyboard: off"; checked: app.useOwnKeyboard; onClicked: app.useOwnKeyboard = !app.useOwnKeyboard }
+
+            Row {
+                spacing: app.gap
+                Btn { text: "Save"; checked: true; onClicked: app.send(U.F_SAVE_SETTINGS, { dashboard: dash.text.trim(), calendars: sp.show, writable: sp.write }) }
+                Btn { text: "Reload"; onClicked: app.send(U.F_REFRESH) }
+            }
+            Text {
+                width: parent.width; wrapMode: Text.Wrap; font.pixelSize: app.fontS - 4; color: app.grey
+                text: "Config file: " + (app.settings.config_path || "") + "\nHome Assistant " + (app.status.ha_version || "—")
+                      + "\nURL and token: edit the config file or run scripts/install.sh again."
+            }
+        }
+    }
+}

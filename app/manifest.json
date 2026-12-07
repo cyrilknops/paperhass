@@ -1,0 +1,8 @@
+{
+    "id": "paperhass",
+    "name": "Home Assistant",
+    "entry": "/ui/main.qml",
+    "loadsBackend": true,
+    "supportsScaling": false,
+    "canHaveMultipleFrontends": false
+}
