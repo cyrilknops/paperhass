@@ -1,4 +1,4 @@
-import QtQuick 2.5
+import QtQuick
 import "../pages"
 
 // The Thuis layout: header, tab bar, one page.

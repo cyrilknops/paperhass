@@ -1,4 +1,4 @@
-import QtQuick 2.5
+import QtQuick
 import net.asivery.AppLoad 1.0
 import "Util.js" as U
 import "components"

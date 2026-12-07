@@ -1,4 +1,4 @@
-import QtQuick 2.5
+import QtQuick
 
 // Sun, house, grid and battery now, drawn as a still flow (no animation on e-ink).
 Item {

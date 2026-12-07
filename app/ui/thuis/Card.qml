@@ -1,4 +1,4 @@
-import QtQuick 2.5
+import QtQuick
 
 // White card with a thin black frame, like the Thuis cards (without colour).
 Rectangle {

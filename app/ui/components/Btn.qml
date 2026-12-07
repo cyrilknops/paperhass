@@ -1,4 +1,4 @@
-import QtQuick 2.5
+import QtQuick
 
 // Large e-ink button. `checked` inverts it.
 Rectangle {

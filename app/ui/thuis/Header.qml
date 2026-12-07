@@ -1,4 +1,4 @@
-import QtQuick 2.5
+import QtQuick
 
 // "Goedemiddag, <name>" · date and weather · people · clock · actions
 Item {

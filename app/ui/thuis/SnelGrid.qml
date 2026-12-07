@@ -1,4 +1,4 @@
-import QtQuick 2.5
+import QtQuick
 
 // Snelknoppen (Thuis SNEL): scripts with "n toestellen aan".
 Card {

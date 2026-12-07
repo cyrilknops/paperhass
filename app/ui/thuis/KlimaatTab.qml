@@ -1,4 +1,4 @@
-import QtQuick 2.5
+import QtQuick
 import "../components"
 
 // Radiator zones, boiler and oil, then every room with its radiators and aircos.

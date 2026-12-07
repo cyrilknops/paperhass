@@ -1,4 +1,4 @@
-import QtQuick 2.5
+import QtQuick
 
 // One device in a room: icon, name, state. Tap toggles; hold a light for brightness.
 Rectangle {

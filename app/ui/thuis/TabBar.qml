@@ -1,4 +1,4 @@
-import QtQuick 2.5
+import QtQuick
 
 // Thuis · Kamers · Klimaat · Energie · Veiligheid · Agenda, plus the connection status.
 Item {

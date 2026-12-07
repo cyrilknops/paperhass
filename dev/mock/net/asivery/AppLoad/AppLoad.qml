@@ -1,4 +1,4 @@
-import QtQuick 2.5
+import QtQuick
 import "sample.js" as S
 import "home-sample.js" as H
 // Desktop stand-in for the AppLoad endpoint. Answers like the backend with sample data.

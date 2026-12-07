@@ -1,4 +1,4 @@
-import QtQuick 2.5
+import QtQuick
 
 // Robbie: status, mode choice and rooms (Thuis ROBOT).
 Card {

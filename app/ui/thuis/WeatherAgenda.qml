@@ -1,4 +1,4 @@
-import QtQuick 2.5
+import QtQuick
 
 // Weather now + 5 days, then the agenda (Thuis right column).
 Card {

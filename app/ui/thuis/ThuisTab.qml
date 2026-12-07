@@ -1,4 +1,4 @@
-import QtQuick 2.5
+import QtQuick
 
 // Home screen: status + room · snelknoppen + Robbie · weather + agenda; energy strip below the first two.
 Item {

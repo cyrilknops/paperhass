@@ -1,4 +1,4 @@
-import QtQuick 2.5
+import QtQuick
 
 // Rounded button with optional icon. checked = black.
 Rectangle {

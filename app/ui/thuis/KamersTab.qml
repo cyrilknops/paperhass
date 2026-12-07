@@ -1,4 +1,4 @@
-import QtQuick 2.5
+import QtQuick
 import "../components"
 
 // Floors with room tiles: icon, name, temperature, lamps on. Tap opens the room.

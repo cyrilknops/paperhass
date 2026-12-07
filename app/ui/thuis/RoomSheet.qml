@@ -1,4 +1,4 @@
-import QtQuick 2.5
+import QtQuick
 import "../components"
 
 // One room: all devices (Thuis room sheet) and its climate.

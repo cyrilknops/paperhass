@@ -1,4 +1,4 @@
-import QtQuick 2.5
+import QtQuick
 
 // "Je bent in Bureau": the room of your tracker, its radiator and its lights (Thuis room hero).
 Card {

@@ -1,4 +1,4 @@
-import QtQuick 2.5
+import QtQuick
 
 // Status list: lampen aan · Garagepoort · Van het net · Mazout · Voordeur. Tap opens the page.
 Card {

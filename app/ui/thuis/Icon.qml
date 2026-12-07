@@ -1,4 +1,4 @@
-import QtQuick 2.5
+import QtQuick
 import "../Mdi.js" as Mdi
 
 // Material Design icon by HA name ("mdi:lightbulb").

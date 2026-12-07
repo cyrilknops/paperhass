@@ -1,4 +1,4 @@
-import QtQuick 2.5
+import QtQuick
 
 // Radiator or airco: name, state text, − target +, and airco modes.
 Rectangle {
