@@ -50,8 +50,7 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: backend
-      - uses: mlugg/setup-zig@v1
-      - run: cargo install cargo-zigbuild --locked
+      - run: pip install ziglang && cargo install cargo-zigbuild --locked
       - run: sudo apt-get update && sudo apt-get install -y qt6-base-dev-tools zip
       - run: RCC=/usr/lib/qt6/libexec/rcc ./scripts/build.sh ${{ matrix.target }}
       - uses: actions/upload-artifact@v4
