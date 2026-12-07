@@ -2,6 +2,17 @@
 
 use crate::app::App;
 use crate::ipc::{self, IpcMessage};
+
+/// Fake frontend that sends exactly like AppLoad (header + payload packet, even when empty).
+struct AppLoadFront(i32);
+impl AppLoadFront {
+    fn send(&self, t: u32, s: &str) {
+        ipc::appload_send(self.0, t, s.as_bytes());
+    }
+    fn send_json(&self, t: u32, v: &Value) {
+        self.send(t, &v.to_string());
+    }
+}
 use crate::protocol::*;
 use futures_util::{SinkExt, StreamExt};
 use serde_json::{json, Value};
@@ -114,10 +125,11 @@ async fn full_flow() {
 
     let (a, b) = ipc::socketpair();
     let (backend_tx, backend_rx) = ipc::start(a);
-    let (front_tx, mut front_rx) = ipc::start(b);
+    let (_front_tx, mut front_rx) = ipc::start(b);
+    let front = AppLoadFront(b);
     tokio::spawn(App::new(cfg.clone(), backend_tx).run(backend_rx));
 
-    front_tx.send(F_HELLO, "").unwrap();
+    front.send(F_HELLO, "");
     let layout = wait_for(&mut front_rx, B_LAYOUT, |_| true).await;
     assert_eq!(layout["views"][0]["cards"][0]["type"], "entities");
     let states = wait_for(&mut front_rx, B_STATES, |_| true).await;
@@ -126,9 +138,7 @@ async fn full_flow() {
     wait_for(&mut front_rx, B_STATUS, |v| v["state"] == "connected").await;
 
     // tap -> service call -> state event -> throttled snapshot
-    front_tx
-        .send_json(F_TOGGLE, &json!({"entity_id": "light.kitchen"}))
-        .unwrap();
+    front.send_json(F_TOGGLE, &json!({"entity_id": "light.kitchen"}));
     let call = tokio::time::timeout(Duration::from_secs(5), calls_rx.recv())
         .await
         .unwrap()
@@ -139,29 +149,23 @@ async fn full_flow() {
     wait_for(&mut front_rx, B_STATES, |v| v["light.kitchen"]["s"] == "on").await;
 
     // blocked service
-    front_tx
-        .send_json(
-            F_CALL,
-            &json!({"domain": "homeassistant", "service": "restart"}),
-        )
-        .unwrap();
+    front.send_json(
+        F_CALL,
+        &json!({"domain": "homeassistant", "service": "restart"}),
+    );
     let err = wait_for(&mut front_rx, B_ERROR, |_| true).await;
     assert!(err["message"].as_str().unwrap().contains("not allowed"));
 
     // calendar create validation (not writable)
-    front_tx
-        .send_json(F_CAL_CREATE, &json!({"calendar": "calendar.work", "summary": "x", "start": "2026-12-08", "end": "2026-12-09", "all_day": true}))
-        .unwrap();
+    front.send_json(F_CAL_CREATE, &json!({"calendar": "calendar.work", "summary": "x", "start": "2026-12-08", "end": "2026-12-09", "all_day": true}));
     let r = wait_for(&mut front_rx, B_CAL_RESULT, |_| true).await;
     assert_eq!(r["ok"], false);
 
     // settings save writes the file
-    front_tx
-        .send_json(
-            F_SAVE_SETTINGS,
-            &json!({"dashboard": "tablet", "calendars": ["calendar.family"], "writable": []}),
-        )
-        .unwrap();
+    front.send_json(
+        F_SAVE_SETTINGS,
+        &json!({"dashboard": "tablet", "calendars": ["calendar.family"], "writable": []}),
+    );
     wait_for(&mut front_rx, B_SETTINGS, |v| {
         v["calendars"][0] == "calendar.family" && v["writable"].as_array().unwrap().is_empty()
     })
@@ -177,9 +181,10 @@ async fn full_flow() {
 async fn missing_config_reports_status() {
     let (a, b) = ipc::socketpair();
     let (backend_tx, backend_rx) = ipc::start(a);
-    let (front_tx, mut front_rx) = ipc::start(b);
+    let (_front_tx, mut front_rx) = ipc::start(b);
+    let front = AppLoadFront(b);
     tokio::spawn(App::new("/nonexistent/paperhass.toml".into(), backend_tx).run(backend_rx));
-    front_tx.send(F_HELLO, "").unwrap();
+    front.send(F_HELLO, "");
     let s = wait_for(&mut front_rx, B_STATUS, |v| v["state"] == "no_config").await;
     assert!(s["message"].as_str().unwrap().contains("cannot read"));
 }

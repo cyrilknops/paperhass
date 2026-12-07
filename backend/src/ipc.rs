@@ -131,16 +131,14 @@ pub fn start(fd: i32) -> (IpcSender, mpsc::UnboundedReceiver<IpcMessage>) {
                     eprintln!("[ipc] message too large ({len}), closing");
                     break;
                 }
-                let contents = if len == 0 {
-                    String::new()
-                } else {
-                    let n =
-                        unsafe { libc::recv(fd, buf.as_mut_ptr() as *mut libc::c_void, len, 0) };
-                    if n < 1 {
-                        break;
-                    }
-                    String::from_utf8_lossy(&buf[..n as usize]).into_owned()
-                };
+                // AppLoad always sends the payload as a second packet, also when it is empty
+                // (a zero-length datagram). So always read it; 0 bytes is valid when len == 0.
+                let n =
+                    unsafe { libc::recv(fd, buf.as_mut_ptr() as *mut libc::c_void, len.max(1), 0) };
+                if n < 0 || (n == 0 && len > 0) {
+                    break;
+                }
+                let contents = String::from_utf8_lossy(&buf[..n as usize]).into_owned();
                 if tx
                     .send(IpcMessage {
                         msg_type: header.msg_type,
@@ -174,6 +172,26 @@ pub(crate) fn socketpair() -> (i32, i32) {
 }
 
 #[cfg(test)]
+/// Exactly what AppLoad (src/management.cpp) sends: header, then a payload packet even when empty.
+pub(crate) fn appload_send(fd: i32, msg_type: u32, data: &[u8]) {
+    let header = Header {
+        msg_type,
+        length: data.len() as u32,
+    };
+    unsafe {
+        assert!(
+            libc::send(
+                fd,
+                &header as *const _ as *const libc::c_void,
+                mem::size_of::<Header>(),
+                0
+            ) > 0
+        );
+        assert!(libc::send(fd, data.as_ptr() as *const libc::c_void, data.len(), 0) >= 0);
+    }
+}
+
+#[cfg(test)]
 mod tests {
     use super::*;
 
@@ -184,7 +202,6 @@ mod tests {
         let (tx_b, mut rx_b) = start(b);
 
         tx_a.send(7, "hello").unwrap();
-        tx_a.send(8, "").unwrap();
         tx_b.send_json(9, &serde_json::json!({"x": 1})).unwrap();
 
         assert_eq!(
@@ -195,19 +212,38 @@ mod tests {
             }
         );
         assert_eq!(
-            rx_b.recv().await.unwrap(),
-            IpcMessage {
-                msg_type: 8,
-                contents: "".into()
-            }
-        );
-        assert_eq!(
             rx_a.recv().await.unwrap(),
             IpcMessage {
                 msg_type: 9,
                 contents: r#"{"x":1}"#.into()
             }
         );
+    }
+
+    #[tokio::test]
+    async fn reads_appload_empty_payload_packets() {
+        let (a, b) = socketpair();
+        let (_tx, mut rx) = start(a);
+        appload_send(b, MSG_SYSTEM_NEW_COORDINATOR, b"1");
+        appload_send(b, 1, b""); // HELLO from QML has no contents
+        appload_send(b, 10, br#"{"entity_id":"light.a"}"#);
+        assert_eq!(
+            rx.recv().await.unwrap(),
+            IpcMessage {
+                msg_type: MSG_SYSTEM_NEW_COORDINATOR,
+                contents: "1".into()
+            }
+        );
+        assert_eq!(
+            rx.recv().await.unwrap(),
+            IpcMessage {
+                msg_type: 1,
+                contents: "".into()
+            }
+        );
+        assert_eq!(rx.recv().await.unwrap().msg_type, 10);
+        unsafe { libc::close(b) };
+        assert_eq!(rx.recv().await.unwrap().msg_type, MSG_SYSTEM_TERMINATE);
     }
 
     #[tokio::test]
