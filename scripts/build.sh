@@ -21,6 +21,8 @@ if [ -z "$RCC" ]; then echo "rcc not found; install qt6-base-dev-tools or set RC
 out=dist/paperhass
 rm -rf dist && mkdir -p "$out/backend"
 
+# resource list: every QML/JS file and the icon font
+( cd app && { echo '<RCC>'; echo '    <qresource>'; find ui fonts -type f \( -name '*.qml' -o -name '*.js' -o -name '*.ttf' \) | sort | sed 's#^#        <file>#; s#$#</file>#'; echo '    </qresource>'; echo '</RCC>'; } > application.qrc )
 ( cd app && "$RCC" --binary -o "../$out/resources.rcc" application.qrc )
 cp app/manifest.json app/icon.png "$out/"
 

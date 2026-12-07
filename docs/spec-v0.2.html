@@ -1,0 +1,208 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>PaperHass v0.2 spec</title>
+<meta name="claude:search" content="Specification for version 0.2 of PaperHass, a reMarkable 2 app for Home Assistant, redesigned in the style of a custom Thuis dashboard. It has a landscape wireframe, a data-flow diagram, the screen parts, config source options, phases and open questions. Similar to an engineering design document.">
+<style>
+/* VOICE: engineering datasheet, calm and exact
+   IDEA: the spec sheet for an e-ink panel that copies a wall-display design
+   PICTURE: landscape wireframe of the tablet home screen in greys
+   COLOUR+TYPE: cobalt strip, white, black, pale zones; Space Grotesk + Inter
+   LAYOUT: title strip, wireframe first, then tables for parts, data, phases, questions */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0a0d18);--ink:light-dark(#0b0b0f,#e8ebf5);--mut:light-dark(#4a5068,#9aa3c0);--zone:light-dark(#eef2ff,#141a2e);--line:light-dark(#c9d2f0,#2a3352);--co:#1240e0;--co2:light-dark(#1240e0,#7d9bff);--paper:light-dark(#f4f4f1,#1b1f2b);--g1:light-dark(#d9d9d6,#3a4052);--g2:light-dark(#8a8a87,#8f97ad)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Space Grotesk",Inter,sans-serif;line-height:1.1;text-wrap:balance;margin:0 0 .5em}
+h2{font-size:26px}h3{font-size:18px}
+.band{padding:clamp(28px,4vw,56px) max(5vw,16px)}.wrap{max-width:1180px;margin:0 auto}
+.fig{position:relative;min-height:340px}.fig>svg{position:absolute;inset:0;width:100%;height:100%}
+pre,.scroll{overflow-x:auto}code{overflow-wrap:anywhere;font-size:.92em}html{scroll-padding-top:72px}
+table{border-collapse:collapse;width:100%;font-size:15px}th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--line);vertical-align:top}th{font-weight:600;background:var(--zone)}
+.note{color:var(--mut);font-size:14px}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;font-weight:600}.stack td:empty{display:none}}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600&family=Space+Grotesk:wght@500;600&display=swap" rel="stylesheet">
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+
+<style>.top{background:var(--co);color:#fff}.top h1{font-size:clamp(30px,4.6vw,46px);margin:0}.top p{max-width:72ch;margin:.6em 0 0;color:#dfe6ff}.meta{display:flex;flex-wrap:wrap;gap:8px 22px;margin-top:16px;font-size:14px;color:#dfe6ff}.meta b{color:#fff}
+nav.scroll{display:flex;gap:18px;padding:12px max(5vw,16px);border-bottom:1px solid var(--line);font-size:14px;white-space:nowrap}nav a{color:var(--co2);text-decoration:none}
+@media(min-width:900px){nav.scroll{position:sticky;top:0;background:var(--bg);z-index:2}}</style>
+<header class="band top"><div class="wrap">
+<h1>PaperHass v0.2: the Thuis design on e-ink, in landscape</h1>
+<p>The tablet gets the look and structure of your own Thuis panel: greeting header, status list, weather and agenda, room card, Snelknoppen, Robbie, and the tabs Kamers, Klimaat, Energie and Veiligheid. Material Design icons, no photos, black/white/greys.</p>
+<div class="meta"><span><b>Device</b> reMarkable 2, 1872 × 1404 landscape</span><span><b>Base</b> PaperHass v0.1 (PR #1)</span><span><b>Source of truth</b> thuis-app 2026.11.23 config</span><span><b>Status</b> approved, in progress</span></div>
+</div></header>
+<nav class="scroll"><a href="#wire">Home screen</a><a href="#parts">Parts</a><a href="#tabs">Tabs</a><a href="#data">Data flow</a><a href="#config">Config source</a><a href="#eink">E-ink rules</a><a href="#phases">Phases</a><a href="#open">Decisions and plan</a></nav>
+
+<style>#wire{background:var(--zone)}.fig.wf{min-height:0;aspect-ratio:1872/1404;max-height:760px;background:var(--paper);border:3px solid var(--ink);border-radius:18px}</style>
+<section class="band" id="wire"><div class="wrap">
+<h2>Home screen: three columns, like Thuis on a wide screen</h2>
+<p>Wireframe at the real ratio of the rM2 in landscape. Every block is a QML component; the numbers refer to the parts table.</p>
+<div class="fig wf"><svg id="wf" role="img" aria-label="Wireframe of the landscape home screen"></svg></div>
+<p class="note">Sample content from your house (Thuis config): names and entities are real, values are examples.</p>
+</div></section>
+
+<section class="band" id="parts"><div class="wrap">
+<h2>Parts: what each block shows and where its data comes from</h2>
+<table class="stack"><thead><tr><th>#</th><th>Block</th><th>Shows</th><th>Data (from Thuis config)</th></tr></thead><tbody>
+<tr><td>1</td><td>Header</td><td>"Goedemiddag" (by hour), date in Dutch, outside temp + weather text, people with place, clock</td><td><code>E.outside</code>, <code>E.weather</code>, <code>person.*</code> + room tracker (same as <code>roomOf</code>), <code>WEATHER</code> texts</td></tr>
+<tr><td>2</td><td>Tab bar</td><td>Thuis · Kamers · Klimaat · Energie · Veiligheid (icons + text)</td><td><code>VIEWS</code> (subset)</td></tr>
+<tr><td>3</td><td>Status list</td><td>Lampen aan (count), Garagepoort, Van het net (kW), Mazout (%), Voordeur</td><td>lights count with <code>LIGHT_SWITCHES</code>, <code>ALWAYS_ON</code>, KAON rule; <code>E.garageStatus</code>, <code>E.grid</code>, <code>E.oilPct</code>, <code>E.door</code></td></tr>
+<tr><td>4</td><td>Room card</td><td>"Keuken" (tablet room, set in Settings) with temperature, radiator − / +, light chips</td><td><code>ROOM_TEMP</code>, areas + devices of that area, <code>LABELS</code></td></tr>
+<tr><td>5</td><td>Weather + agenda</td><td>Today + 4 days (icon, max/min); agenda list grouped per day, calendar shown as bar pattern</td><td><code>weather.get_forecasts</code> daily; <code>E.calendars</code> (Gezin, Afval)</td></tr>
+<tr><td>6</td><td>Snelknoppen</td><td>Beneden uit · Boven uit · Goedenacht · TV-avond / Einde TV · Etentje · Werkdag, with "n toestellen aan"</td><td><code>SNEL</code>: script, icon, <code>telt</code>, pairs by <code>als</code>/<code>toon</code></td></tr>
+<tr><td>7</td><td>Robbie</td><td>Status + battery, mode (Stofzuigen → dweilen / Alleen stofzuigen), rooms Living · Keuken · Alles</td><td><code>ROBOT</code> (id, battery, mode select, rooms)</td></tr>
+<tr><td>8</td><td>Energie strip</td><td>Zon · Huis · Net · Batterij (W and %)</td><td><code>E.pv</code>, <code>E.homeLoad</code>, <code>E.grid</code>, <code>E.batt</code></td></tr>
+</tbody></table>
+</div></section>
+
+<style>#tabs{background:var(--zone)}</style>
+<section class="band" id="tabs"><div class="wrap">
+<h2>Tabs: same pages as Thuis, made for e-ink</h2>
+<table class="stack"><thead><tr><th>Tab</th><th>Content on the tablet</th><th>Left out (and why)</th></tr></thead><tbody>
+<tr><td>Thuis</td><td>Home screen above</td><td>House illustration (you chose icons only)</td></tr>
+<tr><td>Kamers</td><td>Floors (Gelijkvloers · Boven · Kelder) with area tiles: area icon, name, temperature, lamps on. Tap → room sheet with all devices of the area (Thuis rules: <code>ROOM_DOMAINS</code>, <code>EXCLUDE_RE</code>, <code>HIDE_ENTITIES</code>, <code>RELAY_LIGHTS</code>, <code>LABELS</code>)</td><td>Floor plan drawing, cameras</td></tr>
+<tr><td>Klimaat</td><td>Thermostats per room (− / +), radiator zones Beneden/Boven, ACs, boiler status (brander, aanvoer, warm water), mazout</td><td>History graphs</td></tr>
+<tr><td>Energie</td><td>Zon, huis, net, batterij now; today's yield; price now; CO₂</td><td>Animated flow diagram (no animation on e-ink); a static flow is drawn instead</td></tr>
+<tr><td>Veiligheid</td><td>Doors (voordeur, kelder, baby, bureau, serverkast), garagepoort, voordeur licht</td><td>Camera feeds (too heavy for e-ink)</td></tr>
+</tbody></table>
+<p class="note">Media, Automaties and Meer stay on the Thuis panel. The agenda page of v0.1 (day/week, add event) stays, reached from the agenda column.</p>
+</div></section>
+
+<section class="band" id="data"><div class="wrap">
+<h2>Data flow: the backend builds a "home model", QML only draws it</h2>
+<p>New in v0.2: the backend reads the HA registries (areas, floors, devices, entities), applies the Thuis rules, and sends a ready model. The QML does no house logic. The v0.1 Lovelace mode stays as a fallback.</p>
+<div class="fig"><svg id="df" role="img" aria-label="Data flow diagram"></svg></div>
+</div></section>
+
+<style>#config{background:var(--zone)}.opt{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:14px}.opt div{background:var(--bg);padding:16px 18px;border-top:3px solid var(--line)}.opt div.rec{border-top-color:var(--co2)}.opt p{margin:.3em 0 0;font-size:15px;color:var(--mut)}</style>
+<section class="band" id="config"><div class="wrap">
+<h2>Config source: the Thuis config is code, so it needs one bridge</h2>
+<p>The Thuis config (<code>LABELS</code>, <code>SNEL</code>, <code>E</code>, <code>ROOM_TEMP</code>, <code>ROBOT</code> …) is a block of constants at the top of <code>thuis-app.js</code>, not a file or an API. The tablet must read the same values, or they drift apart.</p>
+<div class="opt">
+<div class="rec"><h3>A. thuis_app gives a WebSocket command (recommended)</h3><p>Add <code>thuis_app/tablet_config</code> to your thuis_app integration: it returns the config as JSON. One source of truth, no YAML; fits your preference for integrations. Needs the integration source (see open questions).</p></div>
+<div><h3>B. Import script</h3><p><code>scripts/import-thuis.mjs</code> reads the constants block of thuis-app.js in a Node sandbox and writes <code>thuis.json</code> to the tablet. Works today; you run it after you change Thuis.</p></div>
+<div><h3>C. Own copy in PaperHass</h3><p>A config file on the tablet with the same values. Simple, but two places to keep in sync.</p></div>
+</div>
+<p class="note">Plan: start with B (works without changes to Thuis), move to A when the integration source is available. Both give the same JSON shape, so the tablet code does not change.</p>
+</div></section>
+
+<section class="band" id="eink"><div class="wrap">
+<h2>E-ink rules for the new look</h2>
+<table class="stack"><thead><tr><th>Topic</th><th>Rule</th></tr></thead><tbody>
+<tr><td>Icons</td><td>Material Design Icons font (same <code>mdi:</code> names as HA and Thuis) inside the app package. Icon names come from the area registry and the Thuis config.</td></tr>
+<tr><td>Colour</td><td>Thuis uses warm yellow for "on". On the tablet: "on" = black tile with white text; "off" = white tile; unavailable = grey outline.</td></tr>
+<tr><td>Landscape</td><td>The QML root turns 90° when the screen is portrait. Setting: turn left / turn right (side of the Type Folio). Touch follows the turn (Qt maps it).</td></tr>
+<tr><td>Refresh</td><td>Clock updates every minute only; values grouped every 2 s (as v0.1); full refresh on tab change.</td></tr>
+<tr><td>Text</td><td>Dutch UI, same words as Thuis ("lampen aan", "Dicht", "Van het net").</td></tr>
+</tbody></table>
+</div></section>
+
+<style>#phases{background:var(--zone)}.ph{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,250px),1fr));gap:14px}.ph div{background:var(--bg);padding:16px 18px;border-top:3px solid var(--co2)}.ph ul{margin:.4em 0 0;padding-left:1.1em;font-size:15px}</style>
+<section class="band" id="phases"><div class="wrap">
+<h2>Phases</h2>
+<div class="ph">
+<div><h3>1. Base</h3><ul><li>PR #1 merged</li><li>Landscape turn + MDI icon font</li><li>Thuis config read from HA</li><li>Home model in backend: areas, floors, labels</li></ul></div>
+<div><h3>2. Thuis tab</h3><ul><li>Header, tab bar, status list</li><li>Weather forecast + agenda column</li><li>Room card, Snelknoppen, Robbie, energie strip</li></ul></div>
+<div><h3>3. Other tabs</h3><ul><li>Kamers + room sheet</li><li>Klimaat (thermostats, boiler, mazout)</li><li>Energie, Veiligheid</li></ul></div>
+<div><h3>4. Polish</h3><ul><li>Device test on your rM2, screenshots</li><li>Option A when thuis_app source is available</li><li>PR</li></ul></div>
+</div>
+</div></section>
+
+<section class="band" id="open"><div class="wrap">
+<h2>Decisions</h2>
+<table class="stack"><thead><tr><th>#</th><th>Question</th><th>Decision</th></tr></thead><tbody>
+<tr><td>Q1</td><td>Config source</td><td>From Home Assistant itself: the backend downloads <code>/thuis_app/thuis-app.js</code> (public static file), cuts out the "house config" block and runs it in a sandboxed JS engine (boa, in Rust, no network or DOM). Cached on the tablet for offline start. Thuis stays the only source.</td></tr>
+<tr><td>Q2/Q3</td><td>Room card</td><td>"Je bent in": your room from your tracker, the same way as Thuis: person of the token's user → <code>sensor.&lt;first&gt;_room</code> (room-presence) → area. Not home → "Weg" card.</td></tr>
+<tr><td>Q4</td><td>PRs</td><td>PR #1 merged. v0.2 on branch <code>feat/v0.2-thuis-design</code>, new PR.</td></tr>
+</tbody></table>
+<h2 style="margin-top:1.4em">Plan</h2>
+<table class="stack"><thead><tr><th>Step</th><th>Work</th><th>Done when</th></tr></thead><tbody>
+<tr><td>1</td><td>Backend: fetch thuis-app.js, evaluate config block in boa, cache JSON</td><td>Unit test on the real file gives LABELS, SNEL, E, ROBOT</td></tr>
+<tr><td>2</td><td>Backend: registries (areas, floors, devices, entities) + home model (header, facts, room, snel, robot, energy, rooms, klimaat, veiligheid)</td><td>Model test with fixture states</td></tr>
+<tr><td>3</td><td>Backend: forecast (<code>weather.get_forecasts</code>) and agenda (<code>E.calendars</code>, 8 days), refreshed every 30 min</td><td>e2e test with fake HA</td></tr>
+<tr><td>4</td><td>Frontend: landscape turn, MDI icon font, theme</td><td>Renders 1872×1404</td></tr>
+<tr><td>5</td><td>Frontend: Thuis tab (header, tabs, status, room card, snel, robbie, weather/agenda, energy)</td><td>Screenshot matches wireframe</td></tr>
+<tr><td>6</td><td>Frontend: Kamers + room sheet, Klimaat, Energie, Veiligheid</td><td>Screenshots of all tabs</td></tr>
+<tr><td>7</td><td>Package, install on your rM2, PR</td><td>CI green, PR open</td></tr>
+</tbody></table>
+</div></section>
+
+<script>
+{
+const css=n=>getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const T=(x,y,t,o={})=>`<text x="${x}" y="${y}" font-size="${o.s||14}" font-weight="${o.w||400}" fill="${o.f||css('--ink')}" ${o.a?`text-anchor="${o.a}"`:''} font-family="${o.ff||'Inter,sans-serif'}">${esc(t)}</text>`;
+const R=(x,y,w,h,o={})=>`<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${o.r??10}" fill="${o.f||'none'}" stroke="${o.st||css('--ink')}" stroke-width="${o.sw??2}"/>`;
+const NUM=(x,y,n)=>`<circle cx="${x}" cy="${y}" r="11" fill="${css('--co2')}"/>`+T(x,y+4.5,n,{s:12,w:600,f:'#fff',a:'middle'});
+const wf=document.getElementById('wf');
+function drawWf(){
+ const W=wf.clientWidth,H=wf.clientHeight; const k=W/1872; const s=v=>v*k; const fs=v=>Math.max(9,v*k);
+ const ink=css('--ink'),g1=css('--g1'),g2=css('--g2'),paper=css('--paper');
+ let o='';
+ // header
+ o+=T(s(60),s(110),'Goedemiddag, Alex',{s:fs(64),w:600,ff:'Space Grotesk,Inter'});
+ o+=T(s(62),s(158),'maandag 7 december · 1,0° buiten en mist',{s:fs(28),f:g2});
+ o+=R(s(1180),s(60),s(250),s(76),{r:s(38),st:g1})+T(s(1305),s(108),'● Alex · Bureau',{s:fs(24),a:'middle'});
+ o+=R(s(1445),s(60),s(250),s(76),{r:s(38),st:g1})+T(s(1570),s(108),'● Sam · Thuis',{s:fs(24),a:'middle'});
+ o+=T(s(1812),s(118),'17:01',{s:fs(56),w:600,a:'end',ff:'Space Grotesk,Inter'});
+ o+=NUM(s(36),s(96),'1');
+ // tabs
+ const tabs=['Thuis','Kamers','Klimaat','Energie','Veiligheid']; let tx=s(60);
+ o+=R(s(60),s(190),s(1050),s(84),{r:s(42),st:g1});
+ tabs.forEach((t,i)=>{const w=s(200); if(i===0)o+=`<rect x="${tx+s(6)}" y="${s(196)}" width="${w}" height="${s(72)}" rx="${s(36)}" fill="${ink}"/>`; o+=T(tx+s(6)+w/2,s(242),t,{s:fs(26),w:600,a:'middle',f:i===0?paper:ink}); tx+=s(208);});
+ o+=NUM(s(36),s(232),'2');
+ // col 1: status + room card
+ const top=s(310);
+ o+=R(s(60),top,s(560),s(470))+NUM(s(36),top+s(30),'3');
+ [['8','lampen aan'],['Dicht','Garagepoort'],['1,1 kW','Van het net'],['27%','Mazout'],['Dicht','Voordeur']].forEach((r,i)=>{const y=top+s(40)+i*s(88); o+=T(s(90),y+s(30),r[0],{s:fs(36),w:600})+T(s(90),y+s(62),r[1],{s:fs(22),f:g2}); if(i<4)o+=`<line x1="${s(80)}" x2="${s(600)}" y1="${y+s(82)}" y2="${y+s(82)}" stroke="${g1}"/>`;});
+ o+=R(s(60),s(800),s(560),s(300),{f:ink,st:ink})+NUM(s(36),s(830),'4');
+ o+=T(s(90),s(860),'Keuken',{s:fs(48),w:600,f:paper,ff:'Space Grotesk,Inter'})+T(s(90),s(900),'22,0° · radiator 21°',{s:fs(24),f:g1});
+ [['−'],['21,0°'],['+']].forEach((b,i)=>{o+=R(s(90)+i*s(110),s(940),s(96),s(80),{r:s(40),st:paper})+T(s(138)+i*s(110),s(992),b[0],{s:fs(28),w:600,a:'middle',f:paper});});
+ [['Plafondlicht'],['Aanrecht']].forEach((b,i)=>{o+=R(s(90)+i*s(250),s(1036),s(230),s(48),{r:s(24),st:paper})+T(s(205)+i*s(250),s(1068),b[0],{s:fs(22),a:'middle',f:paper});});
+ // col 2: snelknoppen + robbie
+ o+=R(s(650),top,s(560),s(470))+NUM(s(626),top+s(30),'6');
+ o+=T(s(680),top+s(60),'Snelknoppen',{s:fs(32),w:600,ff:'Space Grotesk,Inter'});
+ [['Beneden uit','4 toestellen aan'],['Boven uit','1 toestel aan'],['Goedenacht','8 toestellen aan'],['TV-avond','Keuken uit, kastje aan'],['Etentje','Sfeer aan tafel'],['Werkdag','Bureau klaar, 21°']].forEach((b,i)=>{const x=s(680)+(i%2)*s(260),y=top+s(90)+Math.floor(i/2)*s(120); o+=R(x,y,s(244),s(104),{st:g1})+`<rect x="${x+s(14)}" y="${y+s(26)}" width="${s(52)}" height="${s(52)}" rx="${s(12)}" fill="${ink}"/>`+T(x+s(80),y+s(46),b[0],{s:fs(24),w:600})+T(x+s(80),y+s(78),b[1],{s:fs(18),f:g2});});
+ o+=R(s(650),s(800),s(560),s(300))+NUM(s(626),s(830),'7');
+ o+=T(s(680),s(860),'Robbie',{s:fs(36),w:600,ff:'Space Grotesk,Inter'})+T(s(820),s(860),'In de basis · batterij 100%',{s:fs(22),f:g2});
+ [['Stofzuigen → dweilen',0],['Alleen stofzuigen',1]].forEach((b,i)=>{o+=R(s(680)+i*s(260),s(890),s(244),s(80),{st:ink,f:b[1]?ink:'none'})+T(s(802)+i*s(260),s(938),b[0],{s:fs(20),w:600,a:'middle',f:b[1]?paper:ink});});
+ ['Living','Keuken','Alles'].forEach((b,i)=>{o+=R(s(680)+i*s(173),s(990),s(158),s(80),{st:g1})+T(s(759)+i*s(173),s(1038),b,{s:fs(22),a:'middle'});});
+ // col 3: weather + agenda
+ o+=R(s(1240),top,s(572),s(790))+NUM(s(1216),top+s(30),'5');
+ o+=T(s(1270),top+s(80),'1,0°',{s:fs(64),w:600,ff:'Space Grotesk,Inter'})+T(s(1270),top+s(118),'Mist, 98% vochtig',{s:fs(22),f:g2});
+ ['Vandaag','Di','Wo','Do','Vr'].forEach((d,i)=>{const x=s(1270)+i*s(106); o+=R(x,top+s(150),s(96),s(120),{st:i?g1:ink})+T(x+s(48),top+s(186),d,{s:fs(18),a:'middle',f:g2})+T(x+s(48),top+s(250),['7° 5°','5° 4°','10° 6°','10° 6°','8° 3°'][i],{s:fs(18),w:600,a:'middle'});});
+ const ag=[['Vandaag',null],['Hele dag','Glas'],['08:00–08:30','Boodschappen'],['18:30–19:30','Sporten'],['Woensdag 9 dec',null],['Hele dag','Restafval'],['14:00–15:00','Fietsenmaker'],['Donderdag 10 dec',null],['16:45–17:45','Ouderavond school']];
+ ag.forEach((r,i)=>{const y=top+s(320)+i*s(52); if(!r[1])o+=T(s(1270),y,r[0],{s:fs(22),f:g2}); else o+=T(s(1270),y,r[0],{s:fs(22)})+`<rect x="${s(1440)}" y="${y-s(20)}" width="${s(5)}" height="${s(26)}" fill="${ink}"/>`+T(s(1460),y,r[1],{s:fs(22),w:600});});
+ // energy strip
+ o+=R(s(60),s(1130),s(1752),s(220))+NUM(s(36),s(1160),'8');
+ [['0 W','Zon'],['1,1 kW','Huis'],['1,1 kW','Net'],['6%','Batterij']].forEach((e,i)=>{const x=s(100)+i*s(430); o+=T(x,s(1240),e[0],{s:fs(52),w:600,ff:'Space Grotesk,Inter'})+T(x,s(1290),e[1],{s:fs(24),f:g2});});
+ wf.innerHTML=o;}
+const ro1=new ResizeObserver(drawWf);ro1.observe(wf);
+
+const df=document.getElementById('df');
+function drawDf(){
+ const W=df.clientWidth,H=df.clientHeight,ink=css('--ink'),co=css('--co2'),line=css('--line'),bg=css('--bg'),mut=css('--mut');
+ const narrow=W<640;
+ const boxes=narrow?[[0.5,0.1,'Home Assistant','states · registries · forecasts'],[0.5,0.36,'thuis config','import (B) or thuis_app WS (A)'],[0.5,0.62,'Rust backend','home model: rooms, status, snel'],[0.5,0.88,'QML on rM2','draws tabs, sends taps']]
+  :[[0.14,0.3,'Home Assistant','states · registries · forecasts'],[0.14,0.75,'thuis config','import (B) or thuis_app WS (A)'],[0.5,0.52,'Rust backend','home model: rooms, status, snel'],[0.86,0.52,'QML on rM2','draws tabs, sends taps']];
+ const bw=narrow?W*0.8:Math.min(250,W*0.24),bh=70;
+ let s=`<defs><marker id="ah2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0L10,5L0,10z" fill="${co}"/></marker></defs>`;
+ const c=boxes.map(b=>[b[0]*W,b[1]*H]);
+ const ar=(a,b,l)=>{const [x1,y1]=c[a],[x2,y2]=c[b];let sx,sy,ex,ey;if(narrow){sx=x1;sy=y1+bh/2;ex=x2;ey=y2-bh/2-2}else{sx=x1+(x2>x1?bw/2:-bw/2);sy=y1;ex=x2+(x2>x1?-bw/2-2:bw/2+2);ey=y2}
+  return `<line x1="${sx}" y1="${sy}" x2="${ex}" y2="${ey}" stroke="${co}" stroke-width="1.6" marker-end="url(#ah2)"/>`+(l?`<text x="${(sx+ex)/2+(narrow?8:0)}" y="${(sy+ey)/2-8}" text-anchor="${narrow?'start':'middle'}" font-size="12" fill="${mut}">${esc(l)}</text>`:'')};
+ if(narrow){s+=ar(0,1,'')+ar(1,2,'')+ar(2,3,'JSON over AppLoad');}else{s+=ar(0,2,'WebSocket')+ar(1,2,'JSON')+ar(2,3,'home model');}
+ boxes.forEach((b,i)=>{const [x,y]=c[i];s+=`<rect x="${x-bw/2}" y="${y-bh/2}" width="${bw}" height="${bh}" rx="8" fill="${bg}" stroke="${i===2?co:line}" stroke-width="${i===2?2.5:1.5}"/><text x="${x}" y="${y-4}" text-anchor="middle" font-size="15" font-weight="600" fill="${ink}" font-family="Space Grotesk,Inter">${esc(b[2])}</text><text x="${x}" y="${y+16}" text-anchor="middle" font-size="12" fill="${mut}">${esc(b[3])}</text>`;});
+ df.innerHTML=s;}
+const ro2=new ResizeObserver(drawDf);ro2.observe(df);
+new MutationObserver(()=>{drawWf();drawDf()}).observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']});
+}
+</script>
+</body>
+</html>

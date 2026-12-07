@@ -3,6 +3,7 @@ import net.asivery.AppLoad 1.0
 import "Util.js" as U
 import "components"
 import "pages"
+import "thuis"
 
 // PaperHass root. AppLoad needs `signal close` and `function unloading()`.
 Rectangle {
@@ -16,32 +17,79 @@ Rectangle {
     // ---- e-ink theme: black, white, two greys, no animation ----
     readonly property color ink: "black"
     readonly property color grey: "#5a5a5a"
-    readonly property color light: "#e6e6e6"
+    readonly property color light: "#e2e2e2"
     readonly property int gap: 20
     readonly property int pad: 24
     readonly property int target: 120          // ≈10 mm at 226 dpi
-    readonly property int fontS: 26
-    readonly property int fontM: 32
-    readonly property int fontL: 44
+    readonly property int fontXS: 26
+    readonly property int fontS: 30
+    readonly property int fontM: 38
+    readonly property int fontL: 48
+    readonly property int fontXL: 64
+    readonly property string iconFont: mdiFont.name
+
+    FontLoader { id: mdiFont; source: "../fonts/mdi.ttf" }
 
     // ---- shared state ----
     property var layout: null
     property var states: ({})
-    property var settings: ({ dashboard: "", calendars: [], writable: [], available: [] })
+    property var settings: ({ dashboard: "", calendars: [], writable: [], available: [], rotation: 90 })
     property var status: ({ state: "connecting", message: "", last_update: 0 })
     property string errorText: ""
-    property string page: "dashboard"
+    property string toastText: ""
+    property string page: "thuis"
+    property string roomId: ""
     property var calEvents: ({ start: "", end: "", events: [] })
     property var calResult: null
+    property var forecast: []
+    property var agenda: []
     property bool useOwnKeyboard: true
     property var kbTarget: null                // TextEdit that receives keys
     property var eventFormDate: null           // day preselected in the event form
+
+    // Thuis home model: one property per section, so a change redraws only that part
+    QtObject {
+        id: home
+        property string mode: ""
+        property var header: null
+        property var facts: null
+        property var room: null
+        property var snel: null
+        property var robot: null
+        property var energy: null
+        property var floors: null
+        property var klimaat: null
+        property var veiligheid: null
+    }
+    readonly property bool thuis: home.mode === "thuis"
 
     function send(type, obj) { endpoint.sendMessage(type, obj === undefined ? "" : JSON.stringify(obj)) }
     function toggle(id) { send(U.F_TOGGLE, { entity_id: id }) }
     function call(domain, service, data, target) { send(U.F_CALL, { domain: domain, service: service, data: data || null, target: target || null }) }
     function st(id) { return states[id] }
     function showError(t) { errorText = t; errorTimer.restart() }
+    function toast(t) { toastText = t; toastTimer.restart() }
+    function runScript(id, name) { call("script", "turn_on", null, { entity_id: id }); toast(name) }
+    function stepClimate(c, dir) {
+        if (!c || c.target === null || c.target === undefined) return
+        var t = Math.max(c.min, Math.min(c.max, Math.round((c.target + dir * c.step) / c.step) * c.step))
+        call("climate", "set_temperature", { temperature: t }, { entity_id: c.entity })
+    }
+    function openRoom(id) { roomId = id; page = "room" }
+    function findArea(id) {
+        var f = home.floors || []
+        for (var i = 0; i < f.length; i++) for (var j = 0; j < f[i].areas.length; j++) if (f[i].areas[j].area_id === id) return f[i].areas[j]
+        return null
+    }
+    function findDevice(entity) {
+        var f = home.floors || []
+        for (var i = 0; i < f.length; i++) for (var j = 0; j < f[i].areas.length; j++) {
+            var d = f[i].areas[j].devices
+            for (var k = 0; k < d.length; k++) if (d[k].entity === entity) return d[k]
+        }
+        return null
+    }
+    function ago(ms) { return U.timeAgo(ms, clock.now).replace("just now", "zonet").replace(" min ago", " min geleden").replace("never", "nooit") }
 
     AppLoad {
         id: endpoint
@@ -57,92 +105,118 @@ Rectangle {
             case U.B_CAL_EVENTS: app.calEvents = v; break
             case U.B_CAL_RESULT: app.calResult = v; break
             case U.B_ERROR: app.showError(v.message); break
+            case U.B_HOME: if (v.section in home) home[v.section] = v.data; break
+            case U.B_FORECAST: app.forecast = v || []; break
+            case U.B_AGENDA: app.agenda = v || []; break
             }
         }
     }
     Component.onCompleted: send(U.F_HELLO)
 
     Timer { id: errorTimer; interval: 8000; onTriggered: app.errorText = "" }
-    Timer { id: clock; interval: 30000; repeat: true; running: true; property real now: Date.now(); onTriggered: now = Date.now() }
+    Timer { id: toastTimer; interval: 3000; onTriggered: app.toastText = "" }
+    // the clock moves once a minute: one small screen update
+    Timer { id: clock; interval: 60000 - (Date.now() % 60000); repeat: true; running: true; property real now: Date.now()
+            onTriggered: { now = Date.now(); interval = 60000 - (now % 60000) } }
 
-    // ---- top bar ----
-    Rectangle {
-        id: bar
-        anchors { top: parent.top; left: parent.left; right: parent.right }
-        height: app.target + 20
-        color: "white"
-        Row {
-            anchors { left: parent.left; leftMargin: app.pad; verticalCenter: parent.verticalCenter }
-            spacing: app.gap / 2
-            Btn { text: "Home"; checked: app.page === "dashboard"; onClicked: app.page = "dashboard" }
-            Btn { text: "Calendar"; checked: app.page === "calendar" || app.page === "event"; onClicked: app.page = "calendar" }
-            Btn { text: "Settings"; checked: app.page === "settings"; onClicked: { app.page = "settings"; app.send(U.F_GET_SETTINGS) } }
-        }
-        Row {
-            anchors { right: parent.right; rightMargin: app.pad; verticalCenter: parent.verticalCenter }
-            spacing: app.gap / 2
-            Btn { text: "↻"; width: app.target; onClicked: app.send(U.F_REFRESH) }
-            Btn { text: "✕"; width: app.target; onClicked: app.close() }
-        }
-        Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 3; color: app.ink }
-    }
+    // ---- landscape: the screen is portrait, so the UI turns 90° (setting: 0, 90 or 270) ----
+    readonly property int turnBy: settings.rotation === undefined ? 90 : settings.rotation
+    readonly property bool turned: turnBy !== 0 && height > width
+    Item {
+        id: screen
+        width: app.turned ? app.height : app.width
+        height: app.turned ? app.width : app.height
+        anchors.centerIn: parent
+        rotation: app.turned ? app.turnBy : 0
 
-    // ---- status line ----
-    Rectangle {
-        id: statusLine
-        anchors { top: bar.bottom; left: parent.left; right: parent.right }
-        height: 56
-        color: app.status.state === "connected" ? "white" : app.light
-        Text {
-            anchors { left: parent.left; leftMargin: app.pad; right: parent.right; rightMargin: app.pad; verticalCenter: parent.verticalCenter }
-            elide: Text.ElideRight
-            font.pixelSize: app.fontS
-            color: app.ink
-            text: {
-                var s = app.status
-                var head = s.state === "connected" ? "● Connected" : s.state === "no_config" ? "○ No configuration"
-                         : s.state === "error" ? "○ Error" : s.state === "disconnected" ? "○ Disconnected" : "◌ Connecting"
-                var tail = s.state === "connected" ? "updated " + U.timeAgo(s.last_update, clock.now) : (s.message || "")
-                return head + "  ·  " + tail
+        // ================= Thuis design =================
+        ThuisShell {
+            visible: app.thuis
+            anchors { fill: parent; margins: 44 }
+        }
+
+        // ================= classic (Lovelace) design, v0.1 =================
+        Item {
+            id: classic
+            visible: !app.thuis
+            anchors.fill: parent
+            Rectangle {
+                id: bar
+                anchors { top: parent.top; left: parent.left; right: parent.right }
+                height: app.target + 20
+                Row {
+                    anchors { left: parent.left; leftMargin: app.pad; verticalCenter: parent.verticalCenter }
+                    spacing: app.gap / 2
+                    Btn { text: "Home"; checked: app.page === "thuis" || app.page === "dashboard"; onClicked: app.page = "thuis" }
+                    Btn { text: "Calendar"; checked: app.page === "calendar" || app.page === "event"; onClicked: app.page = "calendar" }
+                    Btn { text: "Settings"; checked: app.page === "settings"; onClicked: { app.page = "settings"; app.send(U.F_GET_SETTINGS) } }
+                }
+                Row {
+                    anchors { right: parent.right; rightMargin: app.pad; verticalCenter: parent.verticalCenter }
+                    spacing: app.gap / 2
+                    Btn { text: "↻"; width: app.target; onClicked: app.send(U.F_REFRESH) }
+                    Btn { text: "✕"; width: app.target; onClicked: app.close() }
+                }
+                Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 3; color: app.ink }
+            }
+            Rectangle {
+                id: statusLine
+                anchors { top: bar.bottom; left: parent.left; right: parent.right }
+                height: 56
+                color: app.status.state === "connected" ? "white" : app.light
+                Text {
+                    anchors { left: parent.left; leftMargin: app.pad; right: parent.right; rightMargin: app.pad; verticalCenter: parent.verticalCenter }
+                    elide: Text.ElideRight
+                    font.pixelSize: app.fontXS
+                    text: {
+                        var s = app.status
+                        var head = s.state === "connected" ? "● Connected" : s.state === "no_config" ? "○ No configuration"
+                                 : s.state === "error" ? "○ Error" : s.state === "disconnected" ? "○ Disconnected" : "◌ Connecting"
+                        return head + "  ·  " + (s.state === "connected" ? "updated " + U.timeAgo(s.last_update, clock.now) : (s.message || ""))
+                    }
+                }
+                Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: app.grey }
+            }
+            Item {
+                anchors { top: statusLine.bottom; left: parent.left; right: parent.right; bottom: parent.bottom }
+                DashboardPage { anchors.fill: parent; visible: app.page === "thuis" || app.page === "dashboard" }
+                CalendarPage { anchors.fill: parent; visible: !app.thuis && app.page === "calendar" }
+                EventForm { anchors.fill: parent; visible: !app.thuis && app.page === "event" }
+                SettingsPage { anchors.fill: parent; visible: !app.thuis && app.page === "settings" }
+                SetupHelp { anchors.fill: parent; visible: app.status.state === "no_config" }
             }
         }
-        Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: app.grey }
-    }
 
-    // ---- pages ----
-    Item {
-        id: content
-        anchors { top: statusLine.bottom; left: parent.left; right: parent.right; bottom: keyboard.visible ? keyboard.top : parent.bottom }
-        DashboardPage { anchors.fill: parent; visible: app.page === "dashboard" }
-        CalendarPage { objectName: "calendarPage"; anchors.fill: parent; visible: app.page === "calendar" }
-        EventForm { anchors.fill: parent; visible: app.page === "event" }
-        SettingsPage { anchors.fill: parent; visible: app.page === "settings" }
-        SetupHelp { anchors.fill: parent; visible: app.status.state === "no_config" }
-    }
-
-    // ---- error toast ----
-    Rectangle {
-        visible: app.errorText !== ""
-        anchors { bottom: keyboard.visible ? keyboard.top : parent.bottom; bottomMargin: app.pad; horizontalCenter: parent.horizontalCenter }
-        width: parent.width - 2 * app.pad
-        height: errText.implicitHeight + 2 * app.pad
-        color: app.ink
-        Text {
-            id: errText
-            anchors { fill: parent; margins: app.pad }
-            wrapMode: Text.Wrap
-            color: "white"
-            font.pixelSize: app.fontS
-            text: app.errorText
+        // ---- toast and error ----
+        Rectangle {
+            visible: app.toastText !== "" && app.errorText === ""
+            anchors { bottom: keyboard.visible ? keyboard.top : parent.bottom; bottomMargin: 40; horizontalCenter: parent.horizontalCenter }
+            width: toastT.implicitWidth + 80; height: 90; radius: 45; color: app.ink
+            Text { id: toastT; anchors.centerIn: parent; text: app.toastText; color: "white"; font.pixelSize: app.fontS; font.bold: true }
         }
-        MouseArea { anchors.fill: parent; onClicked: app.errorText = "" }
-    }
+        Rectangle {
+            visible: app.errorText !== ""
+            anchors { bottom: keyboard.visible ? keyboard.top : parent.bottom; bottomMargin: app.pad; horizontalCenter: parent.horizontalCenter }
+            width: parent.width - 2 * app.pad
+            height: errText.implicitHeight + 2 * app.pad
+            color: app.ink
+            Text {
+                id: errText
+                anchors { fill: parent; margins: app.pad }
+                wrapMode: Text.Wrap
+                color: "white"
+                font.pixelSize: app.fontS
+                text: app.errorText
+            }
+            MouseArea { anchors.fill: parent; onClicked: app.errorText = "" }
+        }
 
-    LightPanel { id: lightPanel; anchors.fill: parent }
+        LightPanel { id: lightPanel; anchors.fill: parent }
 
-    Keyboard {
-        id: keyboard
-        anchors { left: parent.left; right: parent.right; bottom: parent.bottom }
-        visible: app.useOwnKeyboard && app.kbTarget !== null
+        Keyboard {
+            id: keyboard
+            anchors { left: parent.left; right: parent.right; bottom: parent.bottom }
+            visible: app.useOwnKeyboard && app.kbTarget !== null
+        }
     }
 }

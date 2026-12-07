@@ -1,5 +1,6 @@
 import QtQuick 2.5
 import "sample.js" as S
+import "home-sample.js" as H
 // Desktop stand-in for the AppLoad endpoint. Answers like the backend with sample data.
 QtObject {
     property string applicationID: ""
@@ -10,6 +11,13 @@ QtObject {
         var b = contents ? JSON.parse(contents) : null
         if (type === 1) {
             reply(100, S.status); reply(101, S.layout); reply(102, S.states); reply(105, S.settings)
+            if (Qt.application.arguments.indexOf("--classic") < 0) {
+                reply(107, { section: "mode", data: "thuis" })
+                var only = Qt.application.arguments.filter(function (a) { return a.indexOf("--sections=") === 0 })
+                var allow = only.length ? only[0].slice(11).split(",") : null
+                for (var k in H.home) if (k !== "mode" && (!allow || allow.indexOf(k) >= 0)) reply(107, { section: k, data: H.home[k] })
+                reply(108, H.forecast); reply(109, H.agenda)
+            }
         } else if (type === 20) {
             reply(103, { start: b.start, end: b.end, events: S.events(b.start) })
         } else if (type === 10) {

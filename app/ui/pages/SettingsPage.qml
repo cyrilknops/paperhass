@@ -6,11 +6,13 @@ Item {
     id: sp
     property var show: []
     property var write: []
+    property int turn: 90
 
     function copy() {
         dash.text = app.settings.dashboard || ""
         show = (app.settings.calendars || []).slice()
         write = (app.settings.writable || []).slice()
+        turn = app.settings.rotation === undefined ? 90 : app.settings.rotation
     }
     function flip(list, id) {
         var l = list.slice(), i = l.indexOf(id)
@@ -51,12 +53,20 @@ Item {
             }
             Text { visible: (app.settings.available || []).length === 0; text: "No calendar entities found."; font.pixelSize: app.fontS; color: app.grey }
 
+            Text { text: "Screen"; font.pixelSize: app.fontM; font.bold: true }
+            Row {
+                spacing: app.gap
+                Btn { text: "Portrait"; checked: sp.turn === 0; onClicked: sp.turn = 0 }
+                Btn { text: "Landscape ↻"; checked: sp.turn === 90; onClicked: sp.turn = 90 }
+                Btn { text: "Landscape ↺"; checked: sp.turn === 270; onClicked: sp.turn = 270 }
+            }
+
             Text { text: "Keyboard"; font.pixelSize: app.fontM; font.bold: true }
             Btn { text: app.useOwnKeyboard ? "PaperHass keyboard: on" : "PaperHass keyboard: off"; checked: app.useOwnKeyboard; onClicked: app.useOwnKeyboard = !app.useOwnKeyboard }
 
             Row {
                 spacing: app.gap
-                Btn { text: "Save"; checked: true; onClicked: app.send(U.F_SAVE_SETTINGS, { dashboard: dash.text.trim(), calendars: sp.show, writable: sp.write }) }
+                Btn { text: "Save"; checked: true; onClicked: app.send(U.F_SAVE_SETTINGS, { dashboard: dash.text.trim(), calendars: sp.show, writable: sp.write, rotation: sp.turn }) }
                 Btn { text: "Reload"; onClicked: app.send(U.F_REFRESH) }
             }
             Text {

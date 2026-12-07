@@ -8,7 +8,13 @@ use crate::ha::states::{StateStore, CALENDAR_CREATE_EVENT};
 use crate::ha::ws::{HaClient, HaEvent};
 use crate::ipc::{IpcMessage, IpcSender, MSG_SYSTEM_NEW_COORDINATOR, MSG_SYSTEM_TERMINATE};
 use crate::protocol::*;
+use crate::thuis::{
+    config as thuis_config, feeds,
+    model::{Home, Registry},
+};
+use chrono::Utc;
 use serde_json::{json, Value};
+use std::collections::HashMap;
 use std::collections::HashSet;
 use std::path::PathBuf;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
@@ -16,6 +22,7 @@ use tokio::sync::mpsc;
 
 const BACKOFF: &[u64] = &[1, 2, 5, 10, 30];
 const PING_EVERY: Duration = Duration::from_secs(30);
+const FEEDS_EVERY: Duration = Duration::from_secs(30 * 60);
 const TICK: Duration = Duration::from_millis(500);
 /// Wall clock moved this much more than the monotonic clock: the device was asleep.
 const RESUME_GAP: Duration = Duration::from_secs(5);
@@ -33,6 +40,10 @@ pub struct App {
     layout_error: Option<String>,
     watched: HashSet<String>,
     store: StateStore,
+    thuis: Option<Value>,
+    reg: Registry,
+    sent: HashMap<&'static str, String>,
+    last_feeds: Instant,
     state: &'static str,
     message: String,
     last_update_ms: u64,
@@ -77,6 +88,10 @@ impl App {
             next_attempt: now,
             last_flush: now - Duration::from_secs(3600),
             last_ping: now,
+            thuis: None,
+            reg: Registry::default(),
+            sent: HashMap::new(),
+            last_feeds: now,
         }
     }
 
@@ -188,6 +203,10 @@ impl App {
             .await?;
         let states = client.command(json!({"type": "get_states"})).await?;
         self.store.load(&states);
+        if let Err(e) = self.load_thuis(&client, &cfg).await {
+            eprintln!("[thuis] not available: {e:#}");
+            self.thuis = None;
+        }
 
         let mut req = json!({"type": "lovelace/config"});
         if let Some(p) = cfg.dashboard_path() {
@@ -213,6 +232,220 @@ impl App {
         Ok(())
     }
 
+    /// Thuis mode: registries, the user, HA time zone and the Thuis panel config.
+    async fn load_thuis(&mut self, client: &HaClient, cfg: &Config) -> anyhow::Result<()> {
+        let user = client.command(json!({"type": "auth/current_user"})).await?;
+        let ha_cfg = client.command(json!({"type": "get_config"})).await?;
+        let areas = client
+            .command(json!({"type": "config/area_registry/list"}))
+            .await?;
+        let floors = client
+            .command(json!({"type": "config/floor_registry/list"}))
+            .await
+            .unwrap_or(json!([]));
+        let devices = client
+            .command(json!({"type": "config/device_registry/list"}))
+            .await?;
+        let entities = client
+            .command(json!({"type": "config/entity_registry/list"}))
+            .await?;
+        let mut reg = Registry::load(&areas, &floors, &devices, &entities);
+        reg.user_id = user["id"].as_str().unwrap_or("").to_string();
+        reg.time_zone = ha_cfg["time_zone"]
+            .as_str()
+            .unwrap_or("Europe/Brussels")
+            .to_string();
+        self.reg = reg;
+        let url = cfg.url.clone();
+        let cache = self.cfg_path.with_file_name("thuis.json");
+        let t = tokio::task::spawn_blocking(move || thuis_config::load(&url, &cache)).await??;
+        eprintln!(
+            "[thuis] config {} loaded: {} labels, {} snelknoppen",
+            t["APP_VERSION"].as_str().unwrap_or("?"),
+            t["LABELS"].as_object().map(|o| o.len()).unwrap_or(0),
+            t["SNEL"].as_array().map(|o| o.len()).unwrap_or(0)
+        );
+        self.thuis = Some(t);
+        self.sent.clear();
+        self.send_home();
+        self.load_feeds();
+        Ok(())
+    }
+
+    /// Send the home model sections that changed since the last send.
+    fn send_home(&mut self) {
+        let Some(t) = &self.thuis else { return };
+        let home = Home::new(t, &self.reg, &self.store.raw);
+        let mut sections = home.all();
+        let tz = feeds::tz(&self.reg.time_zone);
+        if let Some(h) = sections.get_mut("header") {
+            h["tz_offset"] = json!(feeds::offset_minutes(&tz, Utc::now()));
+        }
+        // "mode" first: the frontend switches to the Thuis layout before the data arrives
+        let mode = json!("thuis");
+        for (k, v) in std::iter::once(("mode", mode)).chain(sections) {
+            let text = v.to_string();
+            if self.sent.get(k) == Some(&text) {
+                continue;
+            }
+            if std::env::var("PAPERHASS_DEBUG").is_ok() {
+                eprintln!("[home] {k} {}", &text[..text.len().min(100)]);
+            }
+            let _ = self
+                .ipc
+                .send(B_HOME, &format!("{{\"section\":\"{k}\",\"data\":{text}}}"));
+            self.sent.insert(k, text);
+        }
+    }
+
+    /// Forecast and agenda (every 30 min, on connect and on request).
+    fn load_feeds(&mut self) {
+        self.last_feeds = Instant::now();
+        let (Some(t), Some(client)) = (self.thuis.clone(), self.client.clone()) else {
+            return;
+        };
+        let ipc = self.ipc.clone();
+        let tz = feeds::tz(&self.reg.time_zone);
+        tokio::spawn(async move {
+            let weather = t["E"]["weather"].as_str().unwrap_or("").to_string();
+            if !weather.is_empty() {
+                let cmd = services::call_service(
+                    "weather",
+                    "get_forecasts",
+                    json!({"type": "daily"}),
+                    json!({"entity_id": weather}),
+                    true,
+                );
+                match client.command(cmd).await {
+                    Ok(r) => {
+                        let _ = ipc.send_json(
+                            B_FORECAST,
+                            &feeds::forecast(&t, &r, &weather, &tz, Utc::now()),
+                        );
+                    }
+                    Err(e) => eprintln!("[thuis] forecast: {e:#}"),
+                }
+            }
+            let cals: Vec<String> = t["E"]["calendars"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter_map(|c| c[0].as_str().map(String::from))
+                .collect();
+            if !cals.is_empty() {
+                let (start, end) = feeds::agenda_range(&tz, Utc::now(), 8);
+                match client
+                    .command(calendar::get_events_command(&cals, &start, &end))
+                    .await
+                {
+                    Ok(r) => {
+                        let ev = calendar::parse_events(&r);
+                        let _ =
+                            ipc.send_json(B_AGENDA, &feeds::agenda(&t, &ev, &tz, Utc::now(), 8));
+                    }
+                    Err(e) => eprintln!("[thuis] agenda: {e:#}"),
+                }
+            }
+        });
+    }
+
+    /// Robbie: set the cleaning mode, then clean a room (segments) or the whole house. Same as Thuis.
+    fn robot_run(&self, room: &str, mode: &str) {
+        let (Some(t), Some(client)) = (self.thuis.clone(), self.client.clone()) else {
+            self.send_error("Not connected to Home Assistant");
+            return;
+        };
+        let r = &t["ROBOT"];
+        let Some(id) = r["id"].as_str().map(String::from) else {
+            return;
+        };
+        let Some(def) = r["rooms"]
+            .as_array()
+            .and_then(|rs| rs.iter().find(|x| x[0] == room))
+            .cloned()
+        else {
+            self.send_error(format!("Unknown room {room}"));
+            return;
+        };
+        let mode_entity = r["mode"].as_str().unwrap_or("").to_string();
+        let opts: Vec<String> = self
+            .store
+            .raw
+            .get(&mode_entity)
+            .and_then(|s| s["attributes"]["options"].as_array())
+            .map(|o| {
+                o.iter()
+                    .filter_map(|x| x.as_str().map(String::from))
+                    .collect()
+            })
+            .unwrap_or_default();
+        let current = self
+            .store
+            .raw
+            .get(&mode_entity)
+            .and_then(|s| s["state"].as_str())
+            .unwrap_or("")
+            .to_string();
+        let want = if mode == "zuigen" {
+            opts.iter()
+                .find(|o| o.eq_ignore_ascii_case("sweeping"))
+                .or_else(|| {
+                    opts.iter().find(|o| {
+                        o.to_lowercase().contains("sweep") && !o.to_lowercase().contains("mop")
+                    })
+                })
+        } else {
+            opts.iter()
+                .find(|o| o.to_lowercase().contains("after"))
+                .or_else(|| {
+                    opts.iter().find(|o| {
+                        o.to_lowercase().contains("sweep") && o.to_lowercase().contains("mop")
+                    })
+                })
+        }
+        .cloned();
+        let ipc = self.ipc.clone();
+        tokio::spawn(async move {
+            let res: anyhow::Result<()> = async {
+                if let Some(w) = want.filter(|w| *w != current) {
+                    client
+                        .command(services::call_service(
+                            "select",
+                            "select_option",
+                            json!({"option": w}),
+                            json!({"entity_id": mode_entity}),
+                            false,
+                        ))
+                        .await?;
+                    tokio::time::sleep(Duration::from_millis(1500)).await;
+                }
+                let cmd = if def[2].is_array() {
+                    services::call_service(
+                        "dreame_vacuum",
+                        "vacuum_clean_segment",
+                        json!({"segments": def[2]}),
+                        json!({"entity_id": id}),
+                        false,
+                    )
+                } else {
+                    services::call_service(
+                        "vacuum",
+                        "start",
+                        Value::Null,
+                        json!({"entity_id": id}),
+                        false,
+                    )
+                };
+                client.command(cmd).await?;
+                Ok(())
+            }
+            .await;
+            if let Err(e) = res {
+                let _ = ipc.send_json(B_ERROR, &json!({"message": format!("Robbie: {e:#}")}));
+            }
+        });
+    }
+
     fn send_layout(&self) {
         match (&self.layout, &self.layout_error) {
             (_, Some(err)) => self.send_error(err.clone()),
@@ -224,6 +457,16 @@ impl App {
     }
 
     fn flush(&mut self) {
+        if std::env::var("PAPERHASS_DEBUG").is_ok() {
+            eprintln!(
+                "[flush] raw_dirty={} dirty={}",
+                self.store.raw_dirty, self.store.dirty
+            );
+        }
+        if self.store.raw_dirty {
+            self.store.raw_dirty = false;
+            self.send_home();
+        }
         let snap = self.store.snapshot(&self.watched);
         let _ = self.ipc.send_json(B_STATES, &snap);
         self.store.dirty = false;
@@ -237,8 +480,14 @@ impl App {
     }
 
     async fn on_tick(&mut self) {
-        if self.store.dirty && self.last_flush.elapsed() >= self.throttle() {
+        if (self.store.dirty || (self.store.raw_dirty && self.thuis.is_some()))
+            && self.last_flush.elapsed() >= self.throttle()
+        {
             self.flush();
+        }
+        if self.thuis.is_some() && self.client.is_some() && self.last_feeds.elapsed() >= FEEDS_EVERY
+        {
+            self.load_feeds();
         }
         if let Some(c) = self.client.clone() {
             if self.last_ping.elapsed() >= PING_EVERY {
@@ -284,6 +533,7 @@ impl App {
             "writable": cfg.map(|c| c.writable.clone()).unwrap_or_default(),
             "available": available,
             "config_path": self.cfg_path.display().to_string(),
+            "rotation": cfg.map(|c| c.rotation).unwrap_or(90),
         })
     }
 
@@ -339,6 +589,11 @@ impl App {
                     let _ = self.ipc.send_json(B_STATES, &snap);
                 }
                 self.send_settings();
+                if self.thuis.is_some() {
+                    self.sent.clear();
+                    self.send_home();
+                    self.load_feeds();
+                }
                 if self.client.is_none() && self.cfg.is_some() {
                     self.next_attempt = Instant::now();
                     self.backoff = 0;
@@ -441,6 +696,12 @@ impl App {
                 }
             }
             F_GET_SETTINGS => self.send_settings(),
+            F_ROBOT => {
+                let room = body["room"].as_str().unwrap_or("").to_string();
+                let mode = body["mode"].as_str().unwrap_or("dweilen").to_string();
+                self.robot_run(&room, &mode);
+            }
+            F_FEEDS => self.load_feeds(),
             F_SAVE_SETTINGS => {
                 let Some(mut cfg) = self.cfg.clone() else {
                     self.send_error("No config file yet. Run the installer first.");
@@ -459,6 +720,12 @@ impl App {
                 let old_dash = cfg.dashboard.clone();
                 if let Some(d) = body["dashboard"].as_str() {
                     cfg.dashboard = d.trim().to_string();
+                }
+                if let Some(r) = body["rotation"]
+                    .as_u64()
+                    .filter(|r| [0, 90, 270].contains(r))
+                {
+                    cfg.rotation = r as u32;
                 }
                 cfg.calendars = list("calendars");
                 cfg.writable = list("writable");

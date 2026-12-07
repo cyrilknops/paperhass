@@ -5,9 +5,12 @@ import "../Util.js" as U
 Item {
     id: p
     property string entity: ""
+    property string title: ""
     visible: entity !== ""
-    function open(id) { entity = id }
-    readonly property var s: app.states[entity]
+    function open(id, name) { entity = id; title = name || "" }
+    // classic mode: compact states; Thuis mode: the device from the home model
+    readonly property var dev: entity ? app.findDevice(entity) : null
+    readonly property var s: app.states[entity] || (dev ? { s: dev.on ? "on" : "off", n: dev.name, a: { brightness: dev.brightness ? dev.brightness * 2.55 : undefined } } : undefined)
 
     Rectangle { anchors.fill: parent; color: "white"; opacity: 0.85; MouseArea { anchors.fill: parent; onClicked: p.entity = "" } }
     Rectangle {
@@ -20,7 +23,7 @@ Item {
             id: col
             x: 2 * app.pad; y: 2 * app.pad; width: parent.width - 4 * app.pad
             spacing: app.gap
-            Text { text: U.name(p.entity, "", p.s); font.pixelSize: app.fontL; font.bold: true; width: parent.width; elide: Text.ElideRight }
+            Text { text: p.title || U.name(p.entity, "", p.s); font.pixelSize: app.fontL; font.bold: true; width: parent.width; elide: Text.ElideRight }
             Text { text: U.display(p.entity, p.s); font.pixelSize: app.fontM }
             Flow {
                 width: parent.width; spacing: app.gap
