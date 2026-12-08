@@ -1,4 +1,4 @@
-import QtQuick 2.5
+import QtQuick
 import "../Util.js" as U
 
 // Tile and light cards: big square-ish tile. Tap toggles; hold a light for brightness.

@@ -1,4 +1,4 @@
-import QtQuick 2.5
+import QtQuick
 
 // Simple on-screen keyboard for the tablet. Writes into app.kbTarget (a TextEdit).
 Rectangle {

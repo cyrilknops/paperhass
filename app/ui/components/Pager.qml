@@ -1,4 +1,4 @@
-import QtQuick 2.5
+import QtQuick
 
 // Scroll area for e-ink: drag works, but the ▲/▼ buttons move one page at a time
 // (one clean screen refresh instead of many partial ones).

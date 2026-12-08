@@ -1,4 +1,4 @@
-import QtQuick 2.5
+import QtQuick
 
 // vertical-stack, horizontal-stack and sections.
 Column {

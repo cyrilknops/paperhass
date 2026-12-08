@@ -22,6 +22,13 @@ pub struct Config {
     /// Minimum time between two screen updates, in milliseconds.
     #[serde(default = "default_throttle")]
     pub throttle_ms: u64,
+    /// Turn the UI on the portrait screen: 0 (portrait), 90 or 270 (landscape).
+    #[serde(default = "default_rotation")]
+    pub rotation: u32,
+}
+
+fn default_rotation() -> u32 {
+    90
 }
 
 fn default_throttle() -> u64 {
