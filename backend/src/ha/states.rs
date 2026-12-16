@@ -2,7 +2,7 @@
 
 use serde::Serialize;
 use serde_json::{Map, Value};
-use std::collections::{BTreeMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 
 /// Attributes copied to the frontend (when present).
 const KEEP_ATTRS: &[&str] = &[
@@ -82,19 +82,28 @@ impl Compact {
 pub struct StateStore {
     pub all: BTreeMap<String, Compact>,
     pub dirty: bool,
+    /// Full states (all attributes), for the Thuis home model.
+    pub raw: HashMap<String, Value>,
+    /// Any entity changed since the last home model.
+    pub raw_dirty: bool,
 }
 
 impl StateStore {
     pub fn load(&mut self, states: &Value) {
         self.all.clear();
+        self.raw.clear();
         if let Some(list) = states.as_array() {
             for s in list {
+                if let Some(id) = s["entity_id"].as_str() {
+                    self.raw.insert(id.to_string(), s.clone());
+                }
                 if let Some((id, c)) = Compact::from_state(s) {
                     self.all.insert(id, c);
                 }
             }
         }
         self.dirty = true;
+        self.raw_dirty = true;
     }
 
     /// Apply a `state_changed` event. Returns true when a watched entity changed.
@@ -107,6 +116,19 @@ impl StateStore {
             return false;
         };
         let new_state = &data["new_state"];
+        let raw_changed = if new_state.is_null() {
+            self.raw.remove(id).is_some()
+        } else {
+            let prev = self.raw.get(id);
+            let differs = prev
+                .map(|p| {
+                    p["state"] != new_state["state"] || p["attributes"] != new_state["attributes"]
+                })
+                .unwrap_or(true);
+            self.raw.insert(id.to_string(), new_state.clone());
+            differs
+        };
+        self.raw_dirty |= raw_changed;
         let changed = if new_state.is_null() {
             self.all.remove(id).is_some()
         } else if let Some((id, c)) = Compact::from_state(new_state) {

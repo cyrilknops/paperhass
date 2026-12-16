@@ -1,6 +1,6 @@
 [package]
 name = "paperhass-backend"
-version = "0.1.0"
+version = "0.2.0"
 edition = "2021"
 description = "AppLoad backend for PaperHass: Home Assistant on the reMarkable"
 license = "GPL-3.0-or-later"
@@ -11,14 +11,19 @@ path = "src/main.rs"
 
 [dependencies]
 anyhow = "1"
+boa_engine = { version = "0.20", default-features = false }
+chrono = "0.4.41"
+chrono-tz = "0.10"
 futures-util = { version = "0.3", default-features = false, features = ["sink", "std"] }
 libc = "0.2"
+regex = "1"
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12", "logging"] }
 serde = { version = "1", features = ["derive"] }
-serde_json = "1"
+serde_json = { version = "1", features = ["preserve_order"] }
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "sync", "time", "net"] }
 tokio-tungstenite = { version = "0.24", default-features = false, features = ["connect", "rustls-tls-webpki-roots"] }
 toml = "0.8"
+ureq = { version = "2", default-features = false, features = ["tls"] }
 webpki-roots = "0.26"
 
 [profile.release]

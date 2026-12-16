@@ -1,4 +1,4 @@
-import QtQuick 2.5
+import QtQuick
 
 // Chooses the QML file for a card model from the backend (see backend/src/ha/lovelace.rs).
 Loader {

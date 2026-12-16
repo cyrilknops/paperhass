@@ -5,6 +5,7 @@ mod config;
 mod ha;
 mod ipc;
 mod protocol;
+mod thuis;
 mod tls;
 
 #[cfg(test)]

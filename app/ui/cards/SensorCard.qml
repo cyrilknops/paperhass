@@ -1,4 +1,4 @@
-import QtQuick 2.5
+import QtQuick
 import "../Util.js" as U
 
 // Sensor, gauge, entity and weather cards: name + big value.

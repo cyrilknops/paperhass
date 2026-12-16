@@ -1,4 +1,4 @@
-import QtQuick 2.5
+import QtQuick
 
 // Text field that works with the PaperHass on-screen keyboard.
 Rectangle {

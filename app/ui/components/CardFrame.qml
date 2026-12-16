@@ -1,4 +1,4 @@
-import QtQuick 2.5
+import QtQuick
 
 // Bordered card with optional title. Put content in `body`.
 Rectangle {
