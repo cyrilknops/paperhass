@@ -51,7 +51,7 @@ Rectangle {
             Btn { width: 150; text: kb.azerty ? "AZ" : "QW"; onClicked: kb.azerty = !kb.azerty }
             Btn { width: 420; text: "space"; onClicked: kb.put(" ") }
             Btn { width: 150; text: "⌫"; onClicked: kb.back() }
-            Btn { width: 200; text: "Done"; checked: true; onClicked: { if (app.kbTarget) app.kbTarget.focus = false; app.kbTarget = null } }
+            Btn { width: 200; text: "Done"; checked: true; onClicked: app.closeKeyboard() }
         }
     }
 }

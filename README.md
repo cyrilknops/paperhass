@@ -110,7 +110,7 @@ Download `paperhass-<version>-rm2.zip` (rM1/rM2) or `-rmpp.zip` (Paper Pro / Mov
 [Releases](https://github.com/cyrilknops/paperhass/releases), or build it (see below). Then:
 
 ```sh
-./scripts/install.sh 10.11.99.1 paperhass-0.3.0-rm2.zip
+./scripts/install.sh 10.11.99.1 paperhass-0.3.1-rm2.zip
 ```
 
 The script copies the app and asks for the HA URL, the dashboard and the token. It writes the config on the tablet
@@ -150,7 +150,7 @@ AppLoad PC emulator: `./scripts/build.sh pc`.
   `E.doors`, and the house config is downloaded with the HA token (needed by PaperHass Dashboard).
 - v0.1 runs on a reMarkable 2 with firmware 3.29 (Qt 6.10). v0.2 is tested with unit tests, end-to-end tests
   against a fake HA (also for the Thuis mode) and the desktop render, turned as on the tablet.
-- PaperHass has its own on-screen keyboard (QWERTY/AZERTY). If the reMarkable keyboard also opens, turn one off in Settings.
+- PaperHass has its own on-screen keyboard (QWERTY/AZERTY), and a Type Folio works too. In Settings → Keyboard you can pick the reMarkable keyboard instead; it is only used in portrait, because the reMarkable always draws it in portrait. With the reMarkable keyboard, use **Close keyboard** at the top of the screen to close it.
 - Conditional cards always show their inner card. Templates in markdown cards are not rendered.
 
 ## Icons

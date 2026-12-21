@@ -46,6 +46,14 @@ Rectangle {
     property var forecast: []
     property var agenda: []
     property bool useOwnKeyboard: true
+    // The reMarkable keyboard is always drawn in portrait and does not know about our turned UI,
+    // so in landscape PaperHass always uses its own keyboard.
+    readonly property bool ownKeyboard: useOwnKeyboard || turned
+    function closeKeyboard() {
+        if (kbTarget) kbTarget.focus = false
+        kbTarget = null
+        Qt.inputMethod.hide()
+    }
     property var kbTarget: null                // TextEdit that receives keys
     property var eventFormDate: null           // day preselected in the event form
 
@@ -240,7 +248,20 @@ Rectangle {
         Keyboard {
             id: keyboard
             anchors { left: parent.left; right: parent.right; bottom: parent.bottom }
-            visible: app.useOwnKeyboard && app.kbTarget !== null
+            visible: app.ownKeyboard && app.kbTarget !== null
         }
+        // With the reMarkable keyboard: a button at the top to close it (its own close does not
+        // always reach the app).
+        Btn {
+            visible: !app.ownKeyboard && app.kbTarget !== null
+            anchors { top: parent.top; topMargin: app.pad; horizontalCenter: parent.horizontalCenter }
+            icon: "mdi:keyboard-close"; text: "Close keyboard"; checked: true
+            onClicked: app.closeKeyboard()
+        }
+    }
+    // Never two keyboards: if the reMarkable keyboard opens while ours is used, close it.
+    Connections {
+        target: Qt.inputMethod
+        function onVisibleChanged() { if (app.ownKeyboard && Qt.inputMethod.visible) Qt.inputMethod.hide() }
     }
 }

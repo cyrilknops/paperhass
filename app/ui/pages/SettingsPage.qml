@@ -34,8 +34,8 @@ Item {
             spacing: app.gap
             Text { text: "Settings"; font.pixelSize: app.fontL; font.bold: true }
 
-            Text { text: "Dashboard (url_path, empty = default)"; font.pixelSize: app.fontS; color: app.grey }
-            Field { id: dash; placeholder: "dashboard-tablet" }
+            Text { text: "Dashboard (url_path, for example dashboard-tablet)"; font.pixelSize: app.fontS; color: app.grey }
+            Field { id: dash; placeholder: "Default dashboard" }
 
             Text { text: "Calendars"; font.pixelSize: app.fontM; font.bold: true }
             Text {
@@ -72,7 +72,16 @@ Item {
             }
 
             Text { text: "Keyboard"; font.pixelSize: app.fontM; font.bold: true }
-            Btn { text: app.useOwnKeyboard ? "PaperHass keyboard: on" : "PaperHass keyboard: off"; checked: app.useOwnKeyboard; onClicked: app.useOwnKeyboard = !app.useOwnKeyboard }
+            Row {
+                spacing: app.gap
+                Btn { text: "PaperHass"; checked: app.useOwnKeyboard; onClicked: app.useOwnKeyboard = true }
+                Btn { text: "reMarkable"; checked: !app.useOwnKeyboard; onClicked: app.useOwnKeyboard = false }
+            }
+            Text {
+                visible: !app.useOwnKeyboard
+                width: parent.width; wrapMode: Text.Wrap; font.pixelSize: app.fontS - 4; color: app.grey
+                text: "The reMarkable keyboard is only used in portrait. It is always drawn in portrait, so in landscape PaperHass uses its own keyboard."
+            }
 
             Row {
                 spacing: app.gap
