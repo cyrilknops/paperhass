@@ -42,6 +42,7 @@ var T = {
     just_now: ["just now", "zonet"],
     min_ago: [" min ago", " min geleden"],
     never: ["never", "nooit"],
+    stays_on: [" · stays on", " · blijft aan"],
     m_off: ["Off", "Uit"],
     m_heat: ["Heat", "Warm"],
     m_cool: ["Cool", "Koel"],

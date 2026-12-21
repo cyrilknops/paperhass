@@ -84,6 +84,9 @@ const TEXTS: &[(&str, &str, &str)] = &[
     ("radiator", "Radiator", "Radiator"),
     ("at_home", "Home", "Thuis"),
     ("not_home", "Away", "Weg"),
+    ("charging", "charging {n}", "laadt {n}"),
+    ("discharging", "discharging {n}", "ontlaadt {n}"),
+    ("batt_idle", "idle", "rust"),
 ];
 
 #[cfg(test)]

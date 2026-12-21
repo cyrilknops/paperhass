@@ -4,7 +4,7 @@
 const APP_VERSION = "paperhass-dashboard 0.1.0";
 // ------------------------------------------------------------------ house config
 const LANG = "en";
-const E = {"weather": "weather.home", "outside": "sensor.outside_temperature", "calendars": [["calendar.family", "Family", ""]], "grid": "sensor.grid_power", "door": "binary_sensor.front", "doors": [["binary_sensor.front", "Front door"], ["binary_sensor.back", "Back door"]]};
+const E = {"weather": "weather.home", "outside": "sensor.outside_temperature", "calendars": [["calendar.family", "Family", ""]], "grid": "sensor.grid_power", "batt": "sensor.battery_level", "battPower": "sensor.battery_power", "door": "binary_sensor.front", "doors": [["binary_sensor.front", "Front door"], ["binary_sensor.back", "Back door"]]};
 const LABELS = {};
 const LABEL_RULES = [];
 const AREA_NL = {};

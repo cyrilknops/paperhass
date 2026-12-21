@@ -34,6 +34,7 @@ Rectangle {
         }
         Text {
             id: label
+            visible: b.text !== ""
             anchors.verticalCenter: parent.verticalCenter
             text: b.text
             font.pixelSize: b.fontSize

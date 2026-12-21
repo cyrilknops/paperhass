@@ -10,12 +10,12 @@ Rectangle {
     readonly property bool canTap: U.tappable(entity) && !U.unavailable(s)
     width: parent ? parent.width : 400
     height: app.target * 0.8
-    color: canTap && U.isOn(s) ? app.light : "white"
+    color: canTap && app.on(r.entity, U.isOn(s)) ? app.light : "white"
     radius: 8
 
     Text {
         anchors { left: parent.left; leftMargin: app.gap / 2; verticalCenter: parent.verticalCenter; right: val.left; rightMargin: app.gap }
-        text: (r.canTap ? (U.isOn(r.s) ? "● " : "○ ") : "") + U.name(r.entity, r.override, r.s)
+        text: (r.canTap ? (app.on(r.entity, U.isOn(r.s)) ? "● " : "○ ") : "") + U.name(r.entity, r.override, r.s)
         font.pixelSize: app.fontS
         elide: Text.ElideRight
         color: app.ink

@@ -38,13 +38,20 @@ Item {
             width: parent.width; spacing: app.gap / 2
             Btn { text: "Day"; checked: !cp.week; onClicked: cp.week = false }
             Btn { text: "Week"; checked: cp.week; onClicked: cp.week = true }
-            Btn { text: "◀"; width: app.target; onClicked: cp.anchorDate = U.addDays(cp.anchorDate, -cp.days) }
+            Btn { icon: "mdi:chevron-left"; width: app.target; onClicked: cp.anchorDate = U.addDays(cp.anchorDate, -cp.days) }
             Btn { text: "Today"; onClicked: cp.anchorDate = U.startOfDay(new Date()) }
-            Btn { text: "▶"; width: app.target; onClicked: cp.anchorDate = U.addDays(cp.anchorDate, cp.days) }
+            Btn { icon: "mdi:chevron-right"; width: app.target; onClicked: cp.anchorDate = U.addDays(cp.anchorDate, cp.days) }
             Btn {
-                text: "+ Event"
-                enabled: (app.settings.writable || []).length > 0
-                onClicked: { eventFormDate = cp.anchorDate; app.page = "event" }
+                icon: "mdi:plus"; text: "Event"
+                // enabled when HA has a calendar that takes new events; the tablet adds only to the ones chosen
+                // in Settings ("Add"), so without a choice the tap opens Settings with a hint
+                enabled: (app.settings.available || []).some(function (c) { return c.can_create })
+                onClicked: {
+                    if ((app.settings.writable || []).length === 0) {
+                        app.showError("Choose a calendar for new events: tap Add next to it, then Save.")
+                        app.page = "settings"; app.send(U.F_GET_SETTINGS)
+                    } else { eventFormDate = cp.anchorDate; app.page = "event" }
+                }
             }
         }
         Text {

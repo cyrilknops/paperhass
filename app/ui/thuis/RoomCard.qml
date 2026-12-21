@@ -47,12 +47,12 @@ Card {
             Repeater {
                 model: rc.isRoom ? (rc.r.chips || []) : []
                 Pill {
-                    dark: true; checked: modelData.on; icon: modelData.icon; text: modelData.name
+                    dark: true; checked: app.on(modelData.entity, modelData.on); icon: modelData.icon; text: modelData.name
                     fontSize: app.fontXS - 4; height: 60; pad: 12
                     width: Math.min(implicitWidth, (chips.width - chips.spacing) / 2)   // two side by side
                     opacity: head.y + head.height + 6 + chips.y + y + height <= rc.height - 28 ? 1 : 0
                     enabled: opacity > 0
-                    onClicked: app.toggle(modelData.entity)
+                    onClicked: app.toggle(modelData.entity, modelData.on)
                     onPressAndHold: if (modelData.domain === "light") lightPanel.open(modelData.entity, modelData.name)
                 }
             }

@@ -4,6 +4,7 @@ import QtQuick
 Item {
     id: vt
     readonly property var v: home.veiligheid || ({})
+    readonly property bool lightOn: !!v.door_light && app.on(v.door_light.entity, v.door_light.on)
     Column {
         anchors.fill: parent
         spacing: 26
@@ -27,18 +28,18 @@ Item {
             Card {
                 visible: !!vt.v.door_light
                 width: (vt.width - 18) / 2; height: 210
-                inverted: !!(vt.v.door_light && vt.v.door_light.on)
+                inverted: !!(vt.lightOn)
                 Row {
                     anchors { fill: parent; margins: 30 }
                     spacing: 26
-                    Icon { name: vt.v.door_light && vt.v.door_light.on ? "mdi:lightbulb" : "mdi:lightbulb-outline"; size: 90; color: vt.v.door_light && vt.v.door_light.on ? "white" : app.ink; anchors.verticalCenter: parent.verticalCenter }
+                    Icon { name: vt.lightOn ? "mdi:lightbulb" : "mdi:lightbulb-outline"; size: 90; color: vt.lightOn ? "white" : app.ink; anchors.verticalCenter: parent.verticalCenter }
                     Column {
                         anchors.verticalCenter: parent.verticalCenter
-                        Text { text: app.tr(vt.v.door_light && vt.v.door_light.on ? "on" : "off"); font.pixelSize: app.fontXL; font.bold: true; color: vt.v.door_light && vt.v.door_light.on ? "white" : app.ink }
-                        Text { text: app.tr("door_light_hint"); font.pixelSize: app.fontS; color: vt.v.door_light && vt.v.door_light.on ? app.light : app.grey }
+                        Text { text: app.tr(vt.lightOn ? "on" : "off"); font.pixelSize: app.fontXL; font.bold: true; color: vt.lightOn ? "white" : app.ink }
+                        Text { text: app.tr("door_light_hint"); font.pixelSize: app.fontS; color: vt.lightOn ? app.light : app.grey }
                     }
                 }
-                MouseArea { anchors.fill: parent; onClicked: app.toggle(vt.v.door_light.entity) }
+                MouseArea { anchors.fill: parent; onClicked: app.toggle(vt.v.door_light.entity, vt.v.door_light.on) }
             }
         }
         Text { text: app.tr("doors"); font.pixelSize: app.fontM; font.bold: true }

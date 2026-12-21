@@ -1030,14 +1030,27 @@ impl<'a> Home<'a> {
             ),
         ];
         // Always four, in this order (the Energie page places them); "set": false hides one.
-        Value::Array(
-            all.into_iter()
-                .map(|(k, mut v)| {
-                    v["set"] = json!(self.has(k));
-                    v
-                })
-                .collect(),
-        )
+        let mut out: Vec<Value> = all
+            .into_iter()
+            .map(|(k, mut v)| {
+                v["set"] = json!(self.has(k));
+                v
+            })
+            .collect();
+        // The battery's power in or out (E.battPower: positive = charging), as a second line.
+        if self.has("battPower") {
+            let p = self.num(self.e("battPower"));
+            out[3]["sub"] = json!(if !p.is_finite() {
+                String::new()
+            } else if p > 20.0 {
+                self.tn("charging", self.watts(p))
+            } else if p < -20.0 {
+                self.tn("discharging", self.watts(-p))
+            } else {
+                self.t("batt_idle").to_string()
+            });
+        }
+        Value::Array(out)
     }
 
     pub fn floors(&self) -> Value {
@@ -1275,6 +1288,8 @@ mod tests {
             st_("binary_sensor.front", "on"),
             st_("binary_sensor.back", "off"),
             st_("script.all_off", "off"),
+            st_("sensor.battery_level", "64"),
+            st_("sensor.battery_power", "-850"),
         ]);
         let h = Home::new(&cfg, &reg, &st);
         let all = h.all();
@@ -1303,7 +1318,9 @@ mod tests {
             .iter()
             .map(|e| e["set"] == true)
             .collect();
-        assert_eq!(set, [false, false, true, false]);
+        assert_eq!(set, [false, false, true, true]);
+        assert_eq!(all["energy"][3]["value"], "64%");
+        assert_eq!(all["energy"][3]["sub"], "discharging 850 W"); // battery power in or out
         assert_eq!(all["energy"][2]["label"], "To grid");
         assert_eq!(all["klimaat"]["boiler_set"], false);
         assert_eq!(all["klimaat"]["oil_set"], false);
@@ -1346,6 +1363,8 @@ mod tests {
             st_("binary_sensor.front", "off"),
             st_("binary_sensor.back", "on"),
             st_("script.all_off", "off"),
+            st_("sensor.battery_level", "64"),
+            st_("sensor.battery_power", "1240"),
         ]);
         // more devices in the bedroom (the room card), one with a long name
         for (id, name, on) in [
