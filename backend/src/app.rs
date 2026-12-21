@@ -257,8 +257,10 @@ impl App {
             .to_string();
         self.reg = reg;
         let url = cfg.url.clone();
+        let token = cfg.token.clone();
         let cache = self.cfg_path.with_file_name("thuis.json");
-        let t = tokio::task::spawn_blocking(move || thuis_config::load(&url, &cache)).await??;
+        let t =
+            tokio::task::spawn_blocking(move || thuis_config::load(&url, &token, &cache)).await??;
         eprintln!(
             "[thuis] config {} loaded: {} labels, {} snelknoppen",
             t["APP_VERSION"].as_str().unwrap_or("?"),

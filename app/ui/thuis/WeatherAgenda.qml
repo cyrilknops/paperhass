@@ -53,7 +53,7 @@ Card {
                 }
             }
         }
-        Text { visible: app.agenda.length === 0; text: "Geen afspraken"; font.pixelSize: app.fontXS; color: app.grey }
+        Text { visible: app.agenda.length === 0; text: app.tr("no_events"); font.pixelSize: app.fontXS; color: app.grey }
     }
     MouseArea { z: -1; anchors.fill: parent; onClicked: app.page = "calendar" }
 }

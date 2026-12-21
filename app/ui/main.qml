@@ -1,6 +1,7 @@
 import QtQuick
 import net.asivery.AppLoad 1.0
 import "Util.js" as U
+import "thuis/Tr.js" as Tr
 import "components"
 import "pages"
 import "thuis"
@@ -51,6 +52,7 @@ Rectangle {
     QtObject {
         id: home
         property string mode: ""
+        property string lang: "nl"
         property var header: null
         property var facts: null
         property var room: null
@@ -89,7 +91,10 @@ Rectangle {
         }
         return null
     }
-    function ago(ms) { return U.timeAgo(ms, clock.now).replace("just now", "zonet").replace(" min ago", " min geleden").replace("never", "nooit") }
+    function tr(key) { return Tr.t(home.lang, key) }
+    function trDays() { return Tr.days(home.lang) }
+    function trMonths() { return Tr.months(home.lang) }
+    function ago(ms) { return U.timeAgo(ms, clock.now).replace("just now", tr("just_now")).replace(" min ago", tr("min_ago")).replace("never", tr("never")) }
 
     AppLoad {
         id: endpoint

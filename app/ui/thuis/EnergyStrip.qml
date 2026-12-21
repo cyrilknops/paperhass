@@ -3,12 +3,15 @@ import QtQuick
 // Zon · Huis · Net · Batterij
 Card {
     id: es
+    // only what is set up in the house config (an old backend sends no "set": all)
+    readonly property var items: (home.energy || []).filter(function (e) { return e.set !== false })
+    visible: items.length > 0
     Row {
         anchors { fill: parent; leftMargin: 30; rightMargin: 30 }
         Repeater {
-            model: home.energy || []
+            model: es.items
             Item {
-                width: (es.width - 60) / Math.max(1, (home.energy || []).length); height: es.height
+                width: (es.width - 60) / Math.max(1, es.items.length); height: es.height
                 Row {
                     anchors.verticalCenter: parent.verticalCenter
                     spacing: 16

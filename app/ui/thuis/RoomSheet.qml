@@ -8,7 +8,7 @@ Item {
     Row {
         id: head
         spacing: 18
-        Pill { icon: "mdi:arrow-left"; text: "Kamers"; onClicked: app.page = "kamers" }
+        Pill { icon: "mdi:arrow-left"; text: app.tr("rooms"); onClicked: app.page = "kamers" }
         Icon { name: rs.area ? rs.area.icon : ""; size: 56; anchors.verticalCenter: parent.verticalCenter }
         Text { text: rs.area ? rs.area.name : ""; font.pixelSize: app.fontXL; font.bold: true; anchors.verticalCenter: parent.verticalCenter }
         Text { text: rs.area && rs.area.temp ? rs.area.temp : ""; font.pixelSize: app.fontM; color: app.grey; anchors.verticalCenter: parent.verticalCenter }
@@ -33,7 +33,7 @@ Item {
                 model: rs.area ? rs.area.climates : []
                 ClimateRow { width: col.width; c: modelData }
             }
-            Text { visible: rs.area && rs.area.devices.length === 0 && rs.area.climates.length === 0; text: "Geen toestellen in deze kamer"; font.pixelSize: app.fontS; color: app.grey }
+            Text { visible: rs.area && rs.area.devices.length === 0 && rs.area.climates.length === 0; text: app.tr("no_devices"); font.pixelSize: app.fontS; color: app.grey }
         }
     }
 }

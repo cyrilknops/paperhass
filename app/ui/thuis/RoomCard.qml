@@ -17,7 +17,7 @@ Card {
             Text { text: rc.r.title || "Je bent in"; font.pixelSize: app.fontXS; color: app.light }
             Text { width: parent.width; elide: Text.ElideRight; text: rc.isRoom ? rc.r.name : (rc.r.place || ""); font.pixelSize: app.fontL; font.bold: true; color: "white" }
             Text {
-                text: rc.isRoom ? [rc.r.temp || "", rc.r.lights_on ? rc.r.lights_on + (rc.r.lights_on === 1 ? " lamp aan" : " lampen aan") : ""].filter(function (x) { return x }).join(" · ") : ""
+                text: rc.isRoom ? [rc.r.temp || "", rc.r.lights_on ? rc.r.lights_on + app.tr(rc.r.lights_on === 1 ? "light_on" : "lights_on") : ""].filter(function (x) { return x }).join(" · ") : ""
                 font.pixelSize: app.fontXS; color: app.light
             }
         }

@@ -32,7 +32,7 @@ Rectangle {
             visible: cr.c.airco === true
             spacing: 10
             Repeater {
-                model: [["off", "Uit", "mdi:power"], ["heat", "Warm", "mdi:fire"], ["cool", "Koel", "mdi:snowflake"], ["heat_cool", "Auto", "mdi:thermostat-auto"]].filter(function (m) { return (cr.c.modes || []).indexOf(m[0]) >= 0 })
+                model: [["off", app.tr("m_off"), "mdi:power"], ["heat", app.tr("m_heat"), "mdi:fire"], ["cool", app.tr("m_cool"), "mdi:snowflake"], ["heat_cool", app.tr("m_auto"), "mdi:thermostat-auto"]].filter(function (m) { return (cr.c.modes || []).indexOf(m[0]) >= 0 })
                 Pill { text: modelData[1]; icon: modelData[2]; fontSize: app.fontXS; height: 72; pad: 18; checked: cr.c.state === modelData[0]
                        onClicked: app.call("climate", "set_hvac_mode", { hvac_mode: modelData[0] }, { entity_id: cr.c.entity }) }
             }

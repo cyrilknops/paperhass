@@ -10,6 +10,7 @@ Item {
         Row {
             spacing: 18
             Card {
+                visible: !!vt.v.garage
                 width: (vt.width - 18) / 2; height: 210
                 inverted: !!(vt.v.garage && vt.v.garage.open)
                 Row {
@@ -19,7 +20,7 @@ Item {
                     Column {
                         anchors.verticalCenter: parent.verticalCenter
                         Text { text: vt.v.garage ? vt.v.garage.text : "–"; font.pixelSize: app.fontXL; font.bold: true; color: vt.v.garage && vt.v.garage.open ? "white" : app.ink }
-                        Text { text: "Garagepoort"; font.pixelSize: app.fontS; color: vt.v.garage && vt.v.garage.open ? app.light : app.grey }
+                        Text { text: app.tr("garage"); font.pixelSize: app.fontS; color: vt.v.garage && vt.v.garage.open ? app.light : app.grey }
                     }
                 }
             }
@@ -33,14 +34,14 @@ Item {
                     Icon { name: vt.v.door_light && vt.v.door_light.on ? "mdi:lightbulb" : "mdi:lightbulb-outline"; size: 90; color: vt.v.door_light && vt.v.door_light.on ? "white" : app.ink; anchors.verticalCenter: parent.verticalCenter }
                     Column {
                         anchors.verticalCenter: parent.verticalCenter
-                        Text { text: vt.v.door_light && vt.v.door_light.on ? "Aan" : "Uit"; font.pixelSize: app.fontXL; font.bold: true; color: vt.v.door_light && vt.v.door_light.on ? "white" : app.ink }
-                        Text { text: "Voordeur licht · tik om te schakelen"; font.pixelSize: app.fontS; color: vt.v.door_light && vt.v.door_light.on ? app.light : app.grey }
+                        Text { text: app.tr(vt.v.door_light && vt.v.door_light.on ? "on" : "off"); font.pixelSize: app.fontXL; font.bold: true; color: vt.v.door_light && vt.v.door_light.on ? "white" : app.ink }
+                        Text { text: app.tr("door_light_hint"); font.pixelSize: app.fontS; color: vt.v.door_light && vt.v.door_light.on ? app.light : app.grey }
                     }
                 }
                 MouseArea { anchors.fill: parent; onClicked: app.toggle(vt.v.door_light.entity) }
             }
         }
-        Text { text: "Deuren"; font.pixelSize: app.fontM; font.bold: true }
+        Text { text: app.tr("doors"); font.pixelSize: app.fontM; font.bold: true }
         Flow {
             width: vt.width; spacing: 18
             Repeater {

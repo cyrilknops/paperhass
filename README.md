@@ -26,6 +26,27 @@ relay and power lights, KAON devices, "lampen aan", and your room from the room-
 linked to the token's user. Change Thuis, tap ↻ on the tablet, and the tablet follows. A copy is cached on the tablet
 (`thuis.json`) for an offline start.
 
+## Thuis design without the Thuis app
+
+The Thuis panel (`thuis_app`) is Cyril's own, private Home Assistant integration. For any other house there is
+[**PaperHass Dashboard**](https://github.com/cyrilknops/paperhass-dashboard): a small public integration (HACS) that
+makes the same house config from a setup form, so you need no YAML and no Thuis app:
+
+1. Install **PaperHass Dashboard** with HACS (custom repository `https://github.com/cyrilknops/paperhass-dashboard`,
+   type *Integration*) and restart Home Assistant.
+2. *Settings → Devices & services → Add integration → PaperHass Dashboard*: pick **English** or **Dutch** and your
+   weather entity.
+3. *Configure* for the rest: calendars, energy sensors, doors and garage, heating zones, robot vacuum and quick buttons
+   (scripts and scenes). Everything is optional: a part you leave empty is not shown.
+4. Install PaperHass **v0.3 or later** on the tablet (below). It downloads the house config with its token.
+
+Rooms and floors come from your Home Assistant areas and floors. "You are in" shows your room when your person has a
+room tracker, for example [Room Presence](https://github.com/cyrilknops/room-presence).
+
+![Thuis home screen in English](docs/screenshots/thuis-en.png)
+
+*Sample data, rendered with the desktop mock (`python3 dev/render.py shots --lang=en`).*
+
 ## What it does
 
 - **Dashboard** – reads a Lovelace dashboard (`lovelace/config`) and draws the cards it knows as native QML tiles.
@@ -89,7 +110,7 @@ Download `paperhass-<version>-rm2.zip` (rM1/rM2) or `-rmpp.zip` (Paper Pro / Mov
 [Releases](https://github.com/cyrilknops/paperhass/releases), or build it (see below). Then:
 
 ```sh
-./scripts/install.sh 10.11.99.1 paperhass-0.1.0-rm2.zip
+./scripts/install.sh 10.11.99.1 paperhass-0.3.0-rm2.zip
 ```
 
 The script copies the app and asks for the HA URL, the dashboard and the token. It writes the config on the tablet
@@ -115,6 +136,7 @@ throttle_ms = 2000                      # min. time between two screen updates
 ```sh
 cd backend && cargo test                 # unit tests + end-to-end test with a fake HA server
 python3 dev/render.py shots              # render the QML offscreen with a mock AppLoad (needs PySide6)
+python3 dev/render.py shots --lang=en    # the same with the English sample (PaperHass Dashboard config)
 ./scripts/build.sh rm2                   # package for rM1/rM2 (needs cargo-zigbuild and Qt rcc)
 ```
 
@@ -123,6 +145,8 @@ AppLoad PC emulator: `./scripts/build.sh pc`.
 
 ## Status and known limits
 
+- v0.3: the Thuis design in English or Dutch (`LANG` in the house config), only the tiles that are set up, doors from
+  `E.doors`, and the house config is downloaded with the HA token (needed by PaperHass Dashboard).
 - v0.1 runs on a reMarkable 2 with firmware 3.29 (Qt 6.10). v0.2 is tested with unit tests, end-to-end tests
   against a fake HA (also for the Thuis mode) and the desktop render, turned as on the tablet.
 - PaperHass has its own on-screen keyboard (QWERTY/AZERTY). If the reMarkable keyboard also opens, turn one off in Settings.

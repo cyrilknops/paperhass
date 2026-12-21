@@ -9,7 +9,7 @@ Card {
         id: col
         x: 28; y: 28; width: parent.width - 56
         spacing: 18
-        Text { text: "Snelknoppen"; font.pixelSize: app.fontM; font.bold: true; color: app.ink }
+        Text { text: app.tr("quick"); font.pixelSize: app.fontM; font.bold: true; color: app.ink }
         Grid {
             id: grid
             columns: 2; spacing: 14
