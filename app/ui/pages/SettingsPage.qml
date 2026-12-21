@@ -35,6 +35,11 @@ Item {
             Text { text: "Settings"; font.pixelSize: app.fontL; font.bold: true }
 
             Text { text: "Dashboard (url_path, for example dashboard-tablet)"; font.pixelSize: app.fontS; color: app.grey }
+            Text {
+                width: parent.width; wrapMode: Text.Wrap; font.pixelSize: app.fontS - 4; color: app.grey
+                text: app.thuis ? "Not used now: the Thuis design loads its house config by itself. This dashboard is only for the classic view."
+                                : "The HA dashboard for the classic view. Empty = the default dashboard."
+            }
             Field { id: dash; placeholder: "Default dashboard" }
 
             Text { text: "Calendars"; font.pixelSize: app.fontM; font.bold: true }

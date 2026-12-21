@@ -225,9 +225,7 @@ impl App {
                 }
                 Err(e) => self.layout_error = Some(e.to_string()),
             },
-            Err(e) => {
-                self.layout_error = Some(format!("Cannot load dashboard '{}': {e}", cfg.dashboard))
-            }
+            Err(e) => self.layout_error = Some(dashboard_error(&cfg.dashboard, &e.to_string())),
         }
         self.send_layout();
         self.flush();
@@ -471,6 +469,10 @@ impl App {
 
     fn send_layout(&self) {
         match (&self.layout, &self.layout_error) {
+            // The Thuis design does not use the dashboard, so its error is only logged there.
+            (_, Some(err)) if self.thuis.is_some() => {
+                eprintln!("[layout] {err} (Thuis design in use)")
+            }
             (_, Some(err)) => self.send_error(err.clone()),
             (Some(l), None) => {
                 let _ = self.ipc.send_json(B_LAYOUT, l);
@@ -811,5 +813,43 @@ impl App {
             }
             other => eprintln!("[app] unknown message type {other}"),
         }
+    }
+}
+
+/// A clear text for a dashboard that HA cannot give us.
+fn dashboard_error(name: &str, err: &str) -> String {
+    let name = name.trim();
+    if err.starts_with("config_not_found") {
+        if name.is_empty() || name == "lovelace" {
+            return "The default dashboard has no saved layout: Home Assistant makes it by itself. \
+                    In HA, open it and choose Edit dashboard → Take control, or enter another dashboard in Settings."
+                .to_string();
+        }
+        return format!(
+            "Dashboard '{name}' was not found. Check the dashboard (url_path) in Settings."
+        );
+    }
+    format!("Cannot load dashboard '{name}': {err}")
+}
+
+#[cfg(test)]
+mod dashboard_error_tests {
+    use super::dashboard_error;
+
+    #[test]
+    fn clear_texts() {
+        assert!(dashboard_error("", "config_not_found: No config found.").contains("Take control"));
+        assert!(
+            dashboard_error("lovelace", "config_not_found: No config found.")
+                .contains("Take control")
+        );
+        assert_eq!(
+            dashboard_error("tablet", "config_not_found: No config found."),
+            "Dashboard 'tablet' was not found. Check the dashboard (url_path) in Settings."
+        );
+        assert_eq!(
+            dashboard_error("tablet", "timeout: x"),
+            "Cannot load dashboard 'tablet': timeout: x"
+        );
     }
 }
