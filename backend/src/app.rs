@@ -40,6 +40,9 @@ pub struct App {
     generation: u64,
     layout: Option<Layout>,
     layout_error: Option<String>,
+    /// House configs HA serves now ("thuis", "dashboard") and the one in use.
+    house_available: Vec<&'static str>,
+    house_used: Option<&'static str>,
     watched: HashSet<String>,
     store: StateStore,
     thuis: Option<Value>,
@@ -82,6 +85,8 @@ impl App {
             generation: 0,
             layout: None,
             layout_error: None,
+            house_available: vec![],
+            house_used: None,
             watched: HashSet::new(),
             store: StateStore::default(),
             state: "connecting",
@@ -260,9 +265,19 @@ impl App {
         self.reg = reg;
         let url = cfg.url.clone();
         let token = cfg.token.clone();
+        let pref = cfg.house_config.clone();
         let cache = self.cfg_path.with_file_name("thuis.json");
-        let t =
-            tokio::task::spawn_blocking(move || thuis_config::load(&url, &token, &cache)).await??;
+        let loaded =
+            tokio::task::spawn_blocking(move || thuis_config::load(&url, &token, &pref, &cache))
+                .await??;
+        if !loaded.available.is_empty() {
+            self.house_available = loaded.available.iter().map(|s| s.key()).collect();
+        }
+        self.house_used = Some(loaded.used.key());
+        if let Some(note) = &loaded.note {
+            self.send_error(note.clone());
+        }
+        let t = loaded.config;
         eprintln!(
             "[thuis] config {} loaded: {} labels, {} snelknoppen",
             t["APP_VERSION"].as_str().unwrap_or("?"),
@@ -568,6 +583,9 @@ impl App {
             "config_path": self.cfg_path.display().to_string(),
             "rotation": cfg.map(|c| c.rotation).unwrap_or(90),
             "week_start": cfg.map(|c| c.week_start).unwrap_or(1),
+            "house_config": cfg.map(|c| c.house_config.clone()).unwrap_or_default(),
+            "house_configs": self.house_available,
+            "house_config_used": self.house_used,
             "version": env!("CARGO_PKG_VERSION"),
         })
     }
@@ -779,6 +797,13 @@ impl App {
                         .unwrap_or_default()
                 };
                 let old_dash = cfg.dashboard.clone();
+                let old_house = cfg.house_config.clone();
+                if let Some(h) = body["house_config"]
+                    .as_str()
+                    .filter(|h| ["", "thuis", "dashboard"].contains(h))
+                {
+                    cfg.house_config = h.to_string();
+                }
                 if let Some(d) = body["dashboard"].as_str() {
                     cfg.dashboard = d.trim().to_string();
                 }
@@ -802,7 +827,7 @@ impl App {
                 if self
                     .cfg
                     .as_ref()
-                    .map(|c| c.dashboard != old_dash)
+                    .map(|c| c.dashboard != old_dash || c.house_config != old_house)
                     .unwrap_or(false)
                     && self.client.is_some()
                 {

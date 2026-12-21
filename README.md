@@ -40,6 +40,9 @@ makes the same house config from a setup form, so you need no YAML and no Thuis 
    (scripts and scenes). Everything is optional: a part you leave empty is not shown.
 4. Install PaperHass **v0.3 or later** on the tablet (below). It downloads the house config with its token.
 
+If Home Assistant has both the Thuis app and PaperHass Dashboard (0.1.1+), PaperHass uses the Thuis app and shows
+**Settings → House config** to switch. If the chosen one is not there, it uses the other one and says so.
+
 Rooms and floors come from your Home Assistant areas and floors. "You are in" shows your room when your person has a
 room tracker, for example [Room Presence](https://github.com/cyrilknops/room-presence).
 
@@ -128,6 +131,7 @@ calendars  = ["calendar.family"]        # shown in the agenda; empty = all calen
 writable   = ["calendar.family"]        # "+ Event" may add to these
 throttle_ms = 2000                      # min. time between two screen updates
 week_start = 1                          # month view: 1 = Monday, 0 = Sunday
+house_config = ""                       # Thuis design: "" = auto (Thuis app first), "thuis" or "dashboard"
 ```
 
 `dashboard`, `calendars` and `writable` can also be changed on the tablet (Settings page).

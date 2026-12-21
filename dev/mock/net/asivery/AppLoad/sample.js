@@ -27,7 +27,7 @@ var states = {
   "switch.garden_lights": { s: "off", n: "Garden lights" },
   "calendar.family": { s: "off", n: "Family", a: { message: "Dentist", start_time: "2026-12-08 09:00:00" } }
 }
-var settings = { dashboard: "tablet", calendars: ["calendar.family"], writable: ["calendar.family"], config_path: "/home/root/.config/paperhass/config.toml", version: "0.3.0",
+var settings = { dashboard: "tablet", calendars: ["calendar.family"], writable: ["calendar.family"], config_path: "/home/root/.config/paperhass/config.toml", version: "0.3.1", house_config: "", house_configs: ["thuis", "dashboard"], house_config_used: "thuis",
   available: [ { id: "calendar.family", name: "Family", can_create: true }, { id: "calendar.work", name: "Work", can_create: false }, { id: "calendar.holidays_be", name: "Holidays in Belgium", can_create: false } ] }
 function iso(base, dayOffset, h, m) { var d = new Date(base); d.setDate(d.getDate() + dayOffset); d.setHours(h, m, 0, 0); return d.toISOString() }
 function ymd(base, off) { var d = new Date(base); d.setDate(d.getDate() + off); return d.getFullYear() + "-" + ("0"+(d.getMonth()+1)).slice(-2) + "-" + ("0"+d.getDate()).slice(-2) }
