@@ -8,6 +8,8 @@ Item {
     property var write: []
     property int weekStart: 1   // 1 = Monday, 0 = Sunday (month view)
     property int turn: 90
+    property string house: ""   // "" = auto (Thuis app first), "thuis" or "dashboard"
+    readonly property bool twoHouses: (app.settings.house_configs || []).length > 1
 
     function copy() {
         dash.text = app.settings.dashboard || ""
@@ -15,6 +17,7 @@ Item {
         write = (app.settings.writable || []).slice()
         turn = app.settings.rotation === undefined ? 90 : app.settings.rotation
         weekStart = app.settings.week_start === undefined ? 1 : app.settings.week_start
+        house = app.settings.house_config || app.settings.house_config_used || ""
     }
     function flip(list, id) {
         var l = list.slice(), i = l.indexOf(id)
@@ -34,8 +37,27 @@ Item {
             spacing: app.gap
             Text { text: "Settings"; font.pixelSize: app.fontL; font.bold: true }
 
-            Text { text: "Dashboard (url_path, empty = default)"; font.pixelSize: app.fontS; color: app.grey }
-            Field { id: dash; placeholder: "dashboard-tablet" }
+            // Only when HA has both: the Thuis app and the PaperHass Dashboard integration
+            Text { visible: sp.twoHouses; text: "House config"; font.pixelSize: app.fontM; font.bold: true }
+            Text {
+                visible: sp.twoHouses
+                width: parent.width; wrapMode: Text.Wrap; font.pixelSize: app.fontS - 4; color: app.grey
+                text: "Home Assistant has two: the Thuis app and the PaperHass Dashboard integration. Pick the one for the Thuis design."
+            }
+            Row {
+                visible: sp.twoHouses
+                spacing: app.gap
+                Btn { text: "Thuis app"; checked: sp.house !== "dashboard"; onClicked: sp.house = "thuis" }
+                Btn { text: "PaperHass Dashboard"; checked: sp.house === "dashboard"; onClicked: sp.house = "dashboard" }
+            }
+
+            Text { text: "Dashboard (url_path, for example dashboard-tablet)"; font.pixelSize: app.fontS; color: app.grey }
+            Text {
+                width: parent.width; wrapMode: Text.Wrap; font.pixelSize: app.fontS - 4; color: app.grey
+                text: app.thuis ? "Not used now: the Thuis design loads its house config by itself. This dashboard is only for the classic view."
+                                : "The HA dashboard for the classic view. Empty = the default dashboard."
+            }
+            Field { id: dash; placeholder: "Default dashboard" }
 
             Text { text: "Calendars"; font.pixelSize: app.fontM; font.bold: true }
             Text {
@@ -72,11 +94,20 @@ Item {
             }
 
             Text { text: "Keyboard"; font.pixelSize: app.fontM; font.bold: true }
-            Btn { text: app.useOwnKeyboard ? "PaperHass keyboard: on" : "PaperHass keyboard: off"; checked: app.useOwnKeyboard; onClicked: app.useOwnKeyboard = !app.useOwnKeyboard }
+            Row {
+                spacing: app.gap
+                Btn { text: "PaperHass"; checked: app.useOwnKeyboard; onClicked: app.useOwnKeyboard = true }
+                Btn { text: "reMarkable"; checked: !app.useOwnKeyboard; onClicked: app.useOwnKeyboard = false }
+            }
+            Text {
+                visible: !app.useOwnKeyboard
+                width: parent.width; wrapMode: Text.Wrap; font.pixelSize: app.fontS - 4; color: app.grey
+                text: "The reMarkable keyboard is only used in portrait. It is always drawn in portrait, so in landscape PaperHass uses its own keyboard."
+            }
 
             Row {
                 spacing: app.gap
-                Btn { text: "Save"; checked: true; onClicked: app.send(U.F_SAVE_SETTINGS, { dashboard: dash.text.trim(), calendars: sp.show, writable: sp.write, rotation: sp.turn, week_start: sp.weekStart }) }
+                Btn { text: "Save"; checked: true; onClicked: app.send(U.F_SAVE_SETTINGS, { dashboard: dash.text.trim(), calendars: sp.show, writable: sp.write, rotation: sp.turn, week_start: sp.weekStart, house_config: sp.house }) }
                 Btn { text: "Reload"; onClicked: app.send(U.F_REFRESH) }
             }
             Text {

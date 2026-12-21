@@ -31,6 +31,7 @@ jobs:
           pip install PySide6==6.8.2
           sudo apt-get update && sudo apt-get install -y libegl1 libxkbcommon0 libgl1
           QT_QPA_PLATFORM=offscreen timeout 180 python dev/render.py shots
+          QT_QPA_PLATFORM=offscreen timeout 120 python dev/keyboard_check.py --classic
       - uses: actions/upload-artifact@v4
         with:
           name: screenshots

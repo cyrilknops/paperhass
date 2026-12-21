@@ -28,6 +28,9 @@ pub struct Config {
     /// First day of the week in the month view: 1 = Monday (default), 0 = Sunday.
     #[serde(default = "default_week_start")]
     pub week_start: u32,
+    /// House config for the Thuis design: "" = auto (Thuis app first), "thuis" or "dashboard".
+    #[serde(default)]
+    pub house_config: String,
 }
 
 fn default_week_start() -> u32 {

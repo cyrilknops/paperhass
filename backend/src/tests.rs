@@ -27,12 +27,16 @@ fn state(id: &str, s: &str) -> Value {
 
 /// Fake HA. Reports every call_service to `calls`. Sends one state_changed after the first toggle.
 async fn fake_ha(listener: TcpListener, calls: mpsc::UnboundedSender<Value>) {
-    fake_ha_with(listener, calls, None).await
+    fake_ha_with(listener, calls, None, None).await
 }
 
 /// Accept connections all the time: plain HTTP GETs for the Thuis panel file (like HA's static
 /// path) are answered here; the first other connection is the WebSocket API and is returned.
-async fn accept_ws(listener: TcpListener, panel: Option<&'static str>) -> tokio::net::TcpStream {
+async fn accept_ws(
+    listener: TcpListener,
+    panel: Option<&'static str>,
+    own: Option<&'static str>,
+) -> tokio::net::TcpStream {
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
     let (ws_tx, mut ws_rx) = mpsc::unbounded_channel();
     tokio::spawn(async move {
@@ -42,10 +46,17 @@ async fn accept_ws(listener: TcpListener, panel: Option<&'static str>) -> tokio:
             };
             let mut buf = [0u8; 64];
             let n = tcp.peek(&mut buf).await.unwrap_or(0);
-            if buf[..n].starts_with(b"GET /thuis_app/") {
+            let file = if buf[..n].starts_with(b"GET /thuis_app/") {
+                Some(panel)
+            } else if buf[..n].starts_with(b"GET /paperhass_dashboard/") {
+                Some(own)
+            } else {
+                None
+            };
+            if let Some(file) = file {
                 let mut req = vec![0u8; 4096];
                 let _ = tcp.read(&mut req).await;
-                let resp = match panel {
+                let resp = match file {
                     Some(body) => format!("HTTP/1.1 200 OK\r\nContent-Type: text/javascript\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}", body.len(), body),
                     None => "HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n".to_string(),
                 };
@@ -81,8 +92,9 @@ async fn fake_ha_with(
     listener: TcpListener,
     calls: mpsc::UnboundedSender<Value>,
     panel: Option<&'static str>,
+    own: Option<&'static str>,
 ) {
-    let tcp = accept_ws(listener, panel).await;
+    let tcp = accept_ws(listener, panel, own).await;
     let ws = tokio_tungstenite::accept_async(tcp).await.unwrap();
     let (mut tx, mut rx) = ws.split();
     let send = |v: Value| Message::Text(v.to_string());
@@ -267,6 +279,7 @@ async fn thuis_mode_flow() {
         listener,
         calls_tx,
         Some(include_str!("../tests/fixtures/thuis-sample.js")),
+        None,
     ));
 
     let dir = std::env::temp_dir().join(format!("paperhass-thuis-{}", std::process::id()));
@@ -312,5 +325,56 @@ async fn thuis_mode_flow() {
     })
     .await;
     assert_eq!(facts["data"][0]["label"], "lamp aan");
+    std::fs::remove_dir_all(dir).ok();
+}
+
+/// Thuis app and PaperHass Dashboard both in HA: the Thuis app by default, the choice in Settings
+/// switches at once and is saved.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn two_house_configs() {
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let (calls_tx, _calls_rx) = mpsc::unbounded_channel();
+    tokio::spawn(fake_ha_with(
+        listener,
+        calls_tx,
+        Some(include_str!("../tests/fixtures/thuis-sample.js")),
+        Some(include_str!("../tests/fixtures/dashboard-sample.js")),
+    ));
+    let dir = std::env::temp_dir().join(format!("paperhass-two-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let cfg = dir.join("config.toml");
+    std::fs::write(&cfg, format!("url = \"http://127.0.0.1:{port}\"\ntoken = \"secret\"\ndashboard = \"tablet\"\nthrottle_ms = 100\n")).unwrap();
+
+    let (a, b) = ipc::socketpair();
+    let (backend_tx, backend_rx) = ipc::start(a);
+    let (_front_tx, mut front_rx) = ipc::start(b);
+    let front = AppLoadFront(b);
+    tokio::spawn(App::new(cfg.clone(), backend_tx).run(backend_rx));
+    front.send(F_HELLO, "");
+
+    let s = wait_for(&mut front_rx, B_SETTINGS, |v| {
+        v["house_config_used"] == "thuis"
+    })
+    .await;
+    assert_eq!(s["house_configs"], json!(["thuis", "dashboard"]));
+    assert_eq!(s["house_config"], "");
+
+    front.send_json(
+        F_SAVE_SETTINGS,
+        &json!({"dashboard": "tablet", "calendars": [], "writable": [], "house_config": "dashboard"}),
+    );
+    let s = wait_for(&mut front_rx, B_SETTINGS, |v| {
+        v["house_config_used"] == "dashboard"
+    })
+    .await;
+    assert_eq!(s["house_config"], "dashboard");
+    assert!(std::fs::read_to_string(&cfg)
+        .unwrap()
+        .contains("house_config = \"dashboard\""));
+    assert!(
+        dir.join("thuis-dashboard.json").exists(),
+        "own cache per source"
+    );
     std::fs::remove_dir_all(dir).ok();
 }

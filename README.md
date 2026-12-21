@@ -40,6 +40,9 @@ makes the same house config from a setup form, so you need no YAML and no Thuis 
    (scripts and scenes). Everything is optional: a part you leave empty is not shown.
 4. Install PaperHass **v0.3 or later** on the tablet (below). It downloads the house config with its token.
 
+If Home Assistant has both the Thuis app and PaperHass Dashboard (0.1.1+), PaperHass uses the Thuis app and shows
+**Settings → House config** to switch. If the chosen one is not there, it uses the other one and says so.
+
 Rooms and floors come from your Home Assistant areas and floors. "You are in" shows your room when your person has a
 room tracker, for example [Room Presence](https://github.com/cyrilknops/room-presence).
 
@@ -110,7 +113,7 @@ Download `paperhass-<version>-rm2.zip` (rM1/rM2) or `-rmpp.zip` (Paper Pro / Mov
 [Releases](https://github.com/cyrilknops/paperhass/releases), or build it (see below). Then:
 
 ```sh
-./scripts/install.sh 10.11.99.1 paperhass-0.3.0-rm2.zip
+./scripts/install.sh 10.11.99.1 paperhass-0.3.1-rm2.zip
 ```
 
 The script copies the app and asks for the HA URL, the dashboard and the token. It writes the config on the tablet
@@ -128,6 +131,7 @@ calendars  = ["calendar.family"]        # shown in the agenda; empty = all calen
 writable   = ["calendar.family"]        # "+ Event" may add to these
 throttle_ms = 2000                      # min. time between two screen updates
 week_start = 1                          # month view: 1 = Monday, 0 = Sunday
+house_config = ""                       # Thuis design: "" = auto (Thuis app first), "thuis" or "dashboard"
 ```
 
 `dashboard`, `calendars` and `writable` can also be changed on the tablet (Settings page).
@@ -150,7 +154,7 @@ AppLoad PC emulator: `./scripts/build.sh pc`.
   `E.doors`, and the house config is downloaded with the HA token (needed by PaperHass Dashboard).
 - v0.1 runs on a reMarkable 2 with firmware 3.29 (Qt 6.10). v0.2 is tested with unit tests, end-to-end tests
   against a fake HA (also for the Thuis mode) and the desktop render, turned as on the tablet.
-- PaperHass has its own on-screen keyboard (QWERTY/AZERTY). If the reMarkable keyboard also opens, turn one off in Settings.
+- PaperHass has its own on-screen keyboard (QWERTY/AZERTY), and a Type Folio works too. In Settings → Keyboard you can pick the reMarkable keyboard instead; it is only used in portrait, because the reMarkable always draws it in portrait. With the reMarkable keyboard, use **Close keyboard** at the top of the screen to close it.
 - Conditional cards always show their inner card. Templates in markdown cards are not rendered.
 
 ## Icons
