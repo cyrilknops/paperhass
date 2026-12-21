@@ -12,7 +12,7 @@ Rectangle {
     radius: 12
     border.width: 2
     border.color: active ? app.ink : app.light
-    color: entity && U.isOn(s) ? app.light : "white"
+    color: entity && app.on(entity, U.isOn(s)) ? app.light : "white"
 
     Column {
         anchors.centerIn: parent

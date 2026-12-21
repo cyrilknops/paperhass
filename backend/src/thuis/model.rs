@@ -3,6 +3,7 @@
 //! The QML only draws these sections; it holds no house logic.
 
 use super::config::js_regex;
+use super::lang::{self, tr};
 use regex::Regex;
 use serde_json::{json, Map, Value};
 use std::collections::{BTreeMap, HashMap, HashSet};
@@ -110,7 +111,14 @@ impl Registry {
 
 // ------------------------------------------------------------------ helpers
 
+#[cfg(test)]
 fn nf(v: f64, d: usize) -> String {
+    nf_in("nl", v, d)
+}
+
+/// A number like the language writes it: nl-BE "1.234,5", en "1,234.5".
+fn nf_in(lang: &str, v: f64, d: usize) -> String {
+    let (thousands, decimal) = if lang == "en" { (',', '.') } else { ('.', ',') };
     if !v.is_finite() {
         return "–".into();
     }
@@ -125,23 +133,28 @@ fn nf(v: f64, d: usize) -> String {
     let mut out = String::new();
     for (i, c) in digits.iter().enumerate() {
         if i > 0 && (digits.len() - i).is_multiple_of(3) {
-            out.push('.');
+            out.push(thousands);
         }
         out.push(*c);
     }
     let mut r = if neg { format!("-{out}") } else { out };
     if let Some(f) = frac {
-        r.push(',');
+        r.push(decimal);
         r.push_str(&f);
     }
     r
 }
 
+#[cfg(test)]
 pub fn watts(w: f64) -> String {
+    watts_in("nl", w)
+}
+
+fn watts_in(lang: &str, w: f64) -> String {
     if w.abs() >= 1000.0 {
-        format!("{} kW", nf(w / 1000.0, 1))
+        format!("{} kW", nf_in(lang, w / 1000.0, 1))
     } else {
-        format!("{} W", nf((w / 10.0).round() * 10.0, 0))
+        format!("{} W", nf_in(lang, (w / 10.0).round() * 10.0, 0))
     }
 }
 
@@ -174,6 +187,7 @@ pub struct Home<'a> {
     kaon: Option<Regex>,
     int_re: Option<Regex>,
     relay_parts: HashSet<String>,
+    lang: &'static str,
 }
 
 pub type Sections = BTreeMap<&'static str, Value>;
@@ -209,6 +223,7 @@ impl<'a> Home<'a> {
             kaon: js_regex(&cfg["KAON_RE"]),
             int_re,
             relay_parts,
+            lang: lang::of(cfg),
         }
     }
 
@@ -225,6 +240,24 @@ impl<'a> Home<'a> {
     }
     fn e(&self, k: &str) -> &str {
         self.cfg["E"][k].as_str().unwrap_or("")
+    }
+    fn nf(&self, v: f64, d: usize) -> String {
+        nf_in(self.lang, v, d)
+    }
+    fn watts(&self, w: f64) -> String {
+        watts_in(self.lang, w)
+    }
+    /// The text in the house config's language.
+    fn t(&self, key: &str) -> &'static str {
+        tr(self.lang, key)
+    }
+    fn tn(&self, key: &str, n: impl std::fmt::Display) -> String {
+        tr(self.lang, key).replace("{n}", &n.to_string())
+    }
+    /// A configured entity that exists in HA (the tiles of the Thuis design show only these).
+    fn has(&self, k: &str) -> bool {
+        let id = self.e(k);
+        !id.is_empty() && self.s(id).is_some()
     }
     fn in_list(&self, key: &str, id: &str) -> bool {
         self.cfg[key]
@@ -329,48 +362,30 @@ impl<'a> Home<'a> {
         let st = s["state"].as_str().unwrap_or("");
         let a = &s["attributes"];
         if st == "unavailable" {
-            return "Niet bereikbaar".into();
+            return self.t("unavailable").into();
         }
         if d == "light" && st == "on" {
             if let Some(b) = a["brightness"].as_f64() {
                 return format!("{}%", (b / 2.55).round());
             }
         }
-        let m: &[(&str, &str)] = match d {
-            "cover" => &[
-                ("open", "Open"),
-                ("closed", "Dicht"),
-                ("opening", "Gaat open"),
-                ("closing", "Gaat dicht"),
-                ("stopped", "Gestopt"),
-            ],
-            "media_player" => &[
-                ("playing", "Speelt"),
-                ("paused", "Gepauzeerd"),
-                ("idle", "Klaar"),
-                ("off", "Uit"),
-                ("on", "Aan"),
-                ("standby", "Stand-by"),
-            ],
-            "vacuum" => &[
-                ("docked", "In het station"),
-                ("cleaning", "Is aan het poetsen"),
-                ("returning", "Gaat terug"),
-                ("idle", "Klaar"),
-                ("paused", "Gepauzeerd"),
-                ("error", "Fout"),
-            ],
-            _ => &[("on", "Aan"), ("off", "Uit")],
+        // state -> text key, per domain
+        let m: &[&str] = match d {
+            "cover" => &["open", "closed", "opening", "closing", "stopped"],
+            "media_player" => &["playing", "paused", "idle", "off", "on", "standby"],
+            "vacuum" => &["docked", "cleaning", "returning", "idle", "paused", "error"],
+            _ => &["on", "off"],
         };
         if d == "media_player" && st == "playing" {
             if let Some(t) = a["media_title"].as_str() {
-                return format!("Speelt {t}");
+                return self.tn("playing_title", t);
             }
         }
-        m.iter()
-            .find(|(k, _)| *k == st)
-            .map(|(_, v)| v.to_string())
-            .unwrap_or_else(|| st.to_string())
+        if m.contains(&st) {
+            self.t(st).to_string()
+        } else {
+            st.to_string()
+        }
     }
 
     fn is_on(&self, id: &str) -> bool {
@@ -450,7 +465,7 @@ impl<'a> Home<'a> {
         let on = relay_state == "on";
         Some(
             json!({"entity": relay, "name": name, "icon": if on {"mdi:lightbulb"} else {"mdi:lightbulb-outline"},
-            "on": on, "text": if on {"Aan"} else {"Uit"}, "light": true, "domain": "switch"}),
+            "on": on, "text": if on {self.t("on")} else {self.t("off")}, "light": true, "domain": "switch"}),
         )
     }
 
@@ -614,7 +629,7 @@ impl<'a> Home<'a> {
     fn room_temp(&self, area: &str) -> Option<String> {
         let id = self.cfg["ROOM_TEMP"][area].as_str()?;
         let t = self.num(id);
-        t.is_finite().then(|| format!("{}°", nf(t, 1)))
+        t.is_finite().then(|| format!("{}°", self.nf(t, 1)))
     }
 
     fn climates(&self, area: &str) -> Vec<String> {
@@ -651,25 +666,27 @@ impl<'a> Home<'a> {
         let st = self.state(id);
         let air = self.is_airco(id);
         let cur = a["current_temperature"].as_f64();
-        let nu = cur.map(|c| format!("nu {}°", nf(c, 1))).unwrap_or_default();
+        let nu = cur
+            .map(|c| self.tn("now_deg", self.nf(c, 1)))
+            .unwrap_or_default();
         let text = if st == "off" {
             if nu.is_empty() {
-                "Uit".to_string()
+                self.t("off").to_string()
             } else {
-                format!("Uit, {nu}")
+                format!("{}, {nu}", self.t("off"))
             }
         } else if air {
             let m = match st {
-                "cool" => "Koelt",
-                "heat" => "Verwarmt",
-                "heat_cool" | "auto" => "Automatisch",
-                "dry" => "Droogt",
-                "fan_only" => "Ventileert",
+                "cool" => self.t("cools"),
+                "heat" => self.t("heats"),
+                "heat_cool" | "auto" => self.t("auto"),
+                "dry" => self.t("dries"),
+                "fan_only" => self.t("fans"),
                 x => x,
             };
             let doel = a["temperature"]
                 .as_f64()
-                .map(|t| format!(" naar {}°", nf(t, 1)))
+                .map(|t| self.tn("to_deg", self.nf(t, 1)))
                 .unwrap_or_default();
             format!(
                 "{m}{doel}{}",
@@ -681,14 +698,14 @@ impl<'a> Home<'a> {
             )
         } else {
             let base = if nu.is_empty() {
-                "Aan".to_string()
+                self.t("on").to_string()
             } else {
                 cap(&nu)
             };
             format!(
                 "{base}{}",
                 if a["hvac_action"] == "heating" {
-                    ", verwarmt"
+                    self.t("heating_suffix")
                 } else {
                     ""
                 }
@@ -699,7 +716,7 @@ impl<'a> Home<'a> {
             "icon": if air { "mdi:air-conditioner" } else { "mdi:radiator" },
             "heating": a["hvac_action"] == "heating", "cooling": a["hvac_action"] == "cooling",
             "current": cur, "target": a["temperature"].as_f64(),
-            "target_text": a["temperature"].as_f64().map(|t| format!("{}°", nf(t, 1))),
+            "target_text": a["temperature"].as_f64().map(|t| format!("{}°", self.nf(t, 1))),
             "step": a["target_temp_step"].as_f64().unwrap_or(0.5),
             "min": a["min_temp"].as_f64().unwrap_or(5.0), "max": a["max_temp"].as_f64().unwrap_or(30.0),
             "modes": a["hvac_modes"].clone(),
@@ -712,11 +729,11 @@ impl<'a> Home<'a> {
         ids.iter()
             .map(|id| {
                 let name = if self.is_airco(id) {
-                    "Airco".into()
+                    self.t("airco").into()
                 } else if radiators > 1 {
                     self.label(id)
                 } else {
-                    "Radiator".into()
+                    self.t("radiator").into()
                 };
                 self.climate_entry(id, name)
             })
@@ -777,8 +794,8 @@ impl<'a> Home<'a> {
             "home" => self
                 .room_of(p)
                 .map(|r| self.area_name(&r))
-                .unwrap_or_else(|| "Thuis".into()),
-            "not_home" => "Weg".into(),
+                .unwrap_or_else(|| self.t("at_home").into()),
+            "not_home" => self.t("not_home").into(),
             z => self
                 .s(&format!("zone.{z}"))
                 .and_then(|s| s["attributes"]["friendly_name"].as_str())
@@ -815,11 +832,11 @@ impl<'a> Home<'a> {
         let hum = self.s(w).and_then(|s| s["attributes"]["humidity"].as_f64());
         json!({
             "name": me.map(Self::first_name).unwrap_or_default(),
-            "outside": if out.is_finite() { format!("{}°", nf(out, 1)) } else { String::new() },
+            "outside": if out.is_finite() { format!("{}°", self.nf(out, 1)) } else { String::new() },
             "weather": wcfg[0].as_str().unwrap_or(wst),
             "weather_icon": wcfg[1].as_str().unwrap_or("mdi:weather-cloudy"),
-            "humidity": hum.map(|h| format!("{}% vochtig", nf(h, 0))),
-            "weather_temp": self.s(w).and_then(|s| s["attributes"]["temperature"].as_f64()).map(|t| format!("{}°", nf(t, 1))),
+            "humidity": hum.map(|h| self.tn("humidity", self.nf(h, 0))),
+            "weather_temp": self.s(w).and_then(|s| s["attributes"]["temperature"].as_f64()).map(|t| format!("{}°", self.nf(t, 1))),
             "persons": self.persons().iter().map(|p| json!({
                 "name": Self::first_name(p), "place": self.place_of(p), "home": p["state"] == "home",
                 "me": me.map(|m| m["entity_id"] == p["entity_id"]).unwrap_or(false),
@@ -838,13 +855,23 @@ impl<'a> Home<'a> {
         let grid = self.num(self.e("grid"));
         let pct = self.num(self.e("oilPct"));
         let door_open = self.state(self.e("door")) == "on";
-        json!([
-            {"value": lights.to_string(), "label": if lights == 1 {"lamp aan"} else {"lampen aan"}, "icon": "mdi:lightbulb-group", "alert": false, "nav": "kamers"},
-            {"value": garage["text"], "label": "Garagepoort", "icon": garage["icon"], "alert": garage["open"], "nav": "veiligheid"},
-            {"value": if grid.is_finite() { watts(grid.abs()) } else { "–".into() }, "label": if grid < 0.0 {"Naar het net"} else {"Van het net"}, "icon": "mdi:transmission-tower", "alert": false, "nav": "energie"},
-            {"value": if pct.is_finite() { format!("{}%", nf(pct, 0)) } else { "–".into() }, "label": "Mazout", "icon": "mdi:oil", "alert": pct < 15.0, "nav": "klimaat"},
-            {"value": if door_open {"Open"} else {"Dicht"}, "label": "Voordeur", "icon": if door_open {"mdi:door-open"} else {"mdi:door-closed"}, "alert": door_open, "nav": "veiligheid"},
-        ])
+        // A tile shows only when its entity is set up and exists (lights always).
+        let mut out = vec![
+            json!({"value": lights.to_string(), "label": if lights == 1 {self.t("light_on")} else {self.t("lights_on")}, "icon": "mdi:lightbulb-group", "alert": false, "nav": "kamers"}),
+        ];
+        if self.has("garage") || self.has("garageStatus") {
+            out.push(json!({"value": garage["text"], "label": self.t("garage"), "icon": garage["icon"], "alert": garage["open"], "nav": "veiligheid"}));
+        }
+        if self.has("grid") {
+            out.push(json!({"value": if grid.is_finite() { self.watts(grid.abs()) } else { "–".into() }, "label": if grid < 0.0 {self.t("to_grid")} else {self.t("from_grid")}, "icon": "mdi:transmission-tower", "alert": false, "nav": "energie"}));
+        }
+        if self.has("oilPct") {
+            out.push(json!({"value": if pct.is_finite() { format!("{}%", self.nf(pct, 0)) } else { "–".into() }, "label": self.t("oil"), "icon": "mdi:oil", "alert": pct < 15.0, "nav": "klimaat"}));
+        }
+        if self.has("door") {
+            out.push(json!({"value": if door_open {self.t("open")} else {self.t("closed")}, "label": self.t("front_door"), "icon": if door_open {"mdi:door-open"} else {"mdi:door-closed"}, "alert": door_open, "nav": "veiligheid"}));
+        }
+        Value::Array(out)
     }
 
     fn garage(&self) -> Value {
@@ -853,19 +880,19 @@ impl<'a> Home<'a> {
             return json!({"text": g[0], "icon": g[1], "open": gs != "dicht", "entity": self.e("garage")});
         }
         let open = !matches!(self.state(self.e("garage")), "closed" | "unavailable");
-        json!({"text": if open {"Open"} else {"Dicht"}, "icon": if open {"mdi:garage-open-variant"} else {"mdi:garage-variant"}, "open": open, "entity": self.e("garage")})
+        json!({"text": if open {self.t("open")} else {self.t("closed")}, "icon": if open {"mdi:garage-open-variant"} else {"mdi:garage-variant"}, "open": open, "entity": self.e("garage")})
     }
 
     /// "Je bent in": the room of the token's user (tracker), as Thuis.
     pub fn room(&self) -> Value {
         let Some(me) = self.me() else {
-            return json!({"kind": "none", "title": "Geen persoon gekoppeld aan deze gebruiker"});
+            return json!({"kind": "none", "title": self.t("no_person")});
         };
         if me["state"] != "home" {
-            return json!({"kind": "away", "title": "Je bent weg", "place": self.place_of(me)});
+            return json!({"kind": "away", "title": self.t("away"), "place": self.place_of(me)});
         }
         let Some(area) = self.room_of(me) else {
-            return json!({"kind": "home", "title": "Je bent thuis", "place": "Kamer onbekend"});
+            return json!({"kind": "home", "title": self.t("home"), "place": self.t("room_unknown")});
         };
         self.room_card(&area)
     }
@@ -873,18 +900,32 @@ impl<'a> Home<'a> {
     fn room_card(&self, area: &str) -> Value {
         let a = self.reg.areas.iter().find(|a| a.area_id == area);
         let devices = self.devices(area);
-        let chips: Vec<Value> = devices
+        // Everything you can tap in the room (as the room page): lights first, then the other devices.
+        const TAPPABLE: &[&str] = &[
+            "light",
+            "switch",
+            "fan",
+            "cover",
+            "humidifier",
+            "media_player",
+            "vacuum",
+            "input_boolean",
+        ];
+        let mut chips: Vec<Value> = devices
             .iter()
-            .filter(|d| d["light"] == true && d["locked"].is_null())
-            .take(4)
+            .filter(|d| {
+                d["locked"].is_null() && TAPPABLE.contains(&d["domain"].as_str().unwrap_or(""))
+            })
             .cloned()
             .collect();
+        chips.sort_by_key(|d| d["light"] != true); // stable: keeps the room page order within each group
+        chips.truncate(12);
         let climate = self
             .climate_list(area)
             .into_iter()
             .find(|c| c["airco"] == false && c["state"] != "off");
         json!({
-            "kind": "room", "title": "Je bent in", "area_id": area, "name": self.area_name(area),
+            "kind": "room", "title": self.t("you_are_in"), "area_id": area, "name": self.area_name(area),
             "icon": a.map(|a| a.icon.clone()).filter(|i| !i.is_empty()).unwrap_or_else(|| "mdi:door".into()),
             "temp": self.room_temp(area), "lights_on": self.lights_on(area, &[]), "chips": chips, "climate": climate,
         })
@@ -907,9 +948,9 @@ impl<'a> Home<'a> {
                     .unwrap_or(0);
                 let sub = if b["telt"] == true {
                     match count {
-                        0 => "Alles uit".to_string(),
-                        1 => "1 toestel aan".to_string(),
-                        n => format!("{n} toestellen aan"),
+                        0 => self.t("all_off").to_string(),
+                        1 => self.t("one_device_on").to_string(),
+                        n => self.tn("devices_on", n),
                     }
                 } else {
                     b["sub"].as_str().unwrap_or("").to_string()
@@ -950,7 +991,7 @@ impl<'a> Home<'a> {
         };
         json!({
             "entity": id, "name": r["naam"], "status": status,
-            "battery": battery.map(|b| format!("batterij {}%", nf(b, 0))),
+            "battery": battery.map(|b| self.tn("battery_pct", self.nf(b, 0))),
             "busy": matches!(st, "cleaning" | "returning"),
             "mode": keuze,
             "modes": r["modes"].as_array().map(|m| m.iter().map(|x| json!({"key": x[0], "name": x[1], "icon": x[2]})).collect::<Vec<_>>()),
@@ -965,17 +1006,51 @@ impl<'a> Home<'a> {
         let batt = self.num(self.e("batt"));
         let w = |v: f64| {
             if v.is_finite() {
-                watts(v)
+                self.watts(v)
             } else {
                 "–".into()
             }
         };
-        json!([
-            {"value": w(pv), "label": "Zon", "icon": "mdi:solar-power-variant"},
-            {"value": w(home), "label": "Huis", "icon": "mdi:home-lightning-bolt-outline"},
-            {"value": w(grid.abs()), "label": if grid < 0.0 {"Naar net"} else {"Net"}, "icon": "mdi:transmission-tower"},
-            {"value": if batt.is_finite() { format!("{}%", nf(batt, 0)) } else { "–".into() }, "label": "Batterij", "icon": "mdi:home-battery-outline"},
-        ])
+        let all = [
+            (
+                "pv",
+                json!({"value": w(pv), "label": self.t("solar"), "icon": "mdi:solar-power-variant"}),
+            ),
+            (
+                "homeLoad",
+                json!({"value": w(home), "label": self.t("house"), "icon": "mdi:home-lightning-bolt-outline"}),
+            ),
+            (
+                "grid",
+                json!({"value": w(grid.abs()), "label": if grid < 0.0 {self.t("to_grid_short")} else {self.t("grid")}, "icon": "mdi:transmission-tower"}),
+            ),
+            (
+                "batt",
+                json!({"value": if batt.is_finite() { format!("{}%", self.nf(batt, 0)) } else { "–".into() }, "label": self.t("battery"), "icon": "mdi:home-battery-outline"}),
+            ),
+        ];
+        // Always four, in this order (the Energie page places them); "set": false hides one.
+        let mut out: Vec<Value> = all
+            .into_iter()
+            .map(|(k, mut v)| {
+                v["set"] = json!(self.has(k));
+                v
+            })
+            .collect();
+        // The battery's power in or out (E.battPower: positive = charging), as a second line.
+        if self.has("battPower") {
+            let p = self.num(self.e("battPower"));
+            out[3]["sub"] = json!(if !p.is_finite() {
+                String::new()
+            } else if p > 20.0 {
+                self.tn("charging", self.watts(p))
+            } else if p < -20.0 {
+                self.tn("discharging", self.watts(-p))
+            } else {
+                self.t("batt_idle").to_string()
+            });
+        }
+        Value::Array(out)
     }
 
     pub fn floors(&self) -> Value {
@@ -1041,48 +1116,66 @@ impl<'a> Home<'a> {
             b[k].as_str()
                 .map(|id| self.num(id))
                 .filter(|v| v.is_finite())
-                .map(|v| format!("{}°", nf(v, 0)))
+                .map(|v| format!("{}°", self.nf(v, 0)))
         };
         let oil = |k: &str| self.num(self.e(k));
         json!({
             "rooms": rooms, "zones": zones,
+            "boiler_set": b.as_object().is_some_and(|o| !o.is_empty()),
+            "oil_set": self.has("oilPct"),
             "boiler": {"burner": b["burner"].as_str().map(|id| self.state(id) == "on").unwrap_or(false),
                 "boiler": t("boilerTemp"), "flow": t("flowTemp"), "hot_water": t("hwTemp"), "outside": t("outside")},
-            "oil": {"pct": oil("oilPct").is_finite().then(|| format!("{}%", nf(oil("oilPct"), 0))),
-                "days": oil("oilDays").is_finite().then(|| format!("{} dagen", nf(oil("oilDays"), 0))),
-                "level": oil("oilLevel").is_finite().then(|| format!("{} L", nf(oil("oilLevel"), 0)))},
+            "oil": {"pct": oil("oilPct").is_finite().then(|| format!("{}%", self.nf(oil("oilPct"), 0))),
+                "days": oil("oilDays").is_finite().then(|| self.tn("days", self.nf(oil("oilDays"), 0))),
+                "level": oil("oilLevel").is_finite().then(|| format!("{} L", self.nf(oil("oilLevel"), 0)))},
         })
     }
 
     pub fn veiligheid(&self) -> Value {
-        let doors: Vec<Value> = [
-            ("door", "Voordeur"),
-            ("basementDoor", "Kelderdeur"),
-            ("babyDoor", "Logeerkamer"),
-            ("officeDoor", "Bureau"),
-            ("serverDoor", "Serverkast"),
-        ]
-        .iter()
-        .filter_map(|(k, n)| {
-            let id = self.e(k);
-            let s = self.s(id)?;
-            let st = s["state"].as_str().unwrap_or("");
-            Some(
-                json!({"name": n, "entity": id, "open": st == "on", "ok": !BAD.contains(&st),
-                    "text": match st { "on" => "Open", "off" => "Dicht", _ => "Onbekend" },
-                    "icon": if st == "on" { "mdi:door-open" } else { "mdi:door-closed" }}),
-            )
-        })
-        .collect();
+        // E.doors = [[entity, name], …]; without it the door keys of the Thuis panel.
+        let list: Vec<(String, String)> = match self.cfg["E"]["doors"].as_array() {
+            Some(d) => d
+                .iter()
+                .filter_map(|x| {
+                    Some((
+                        x[0].as_str()?.to_string(),
+                        x[1].as_str().unwrap_or("").to_string(),
+                    ))
+                })
+                .collect(),
+            None => [
+                ("door", "Voordeur"),
+                ("basementDoor", "Kelderdeur"),
+                ("babyDoor", "Logeerkamer"),
+                ("officeDoor", "Bureau"),
+                ("serverDoor", "Serverkast"),
+            ]
+            .iter()
+            .map(|(k, n)| (self.e(k).to_string(), n.to_string()))
+            .collect(),
+        };
+        let doors: Vec<Value> = list
+            .iter()
+            .filter_map(|(id, n)| {
+                let s = self.s(id)?;
+                let st = s["state"].as_str().unwrap_or("");
+                Some(
+                    json!({"name": n, "entity": id, "open": st == "on", "ok": !BAD.contains(&st),
+                        "text": match st { "on" => self.t("open"), "off" => self.t("closed"), _ => self.t("unknown") },
+                        "icon": if st == "on" { "mdi:door-open" } else { "mdi:door-closed" }}),
+                )
+            })
+            .collect();
         let light = self.e("doorLight");
         json!({
-            "doors": doors, "garage": self.garage(),
-            "door_light": if self.s(light).is_some() { json!({"entity": light, "on": self.is_on(light), "name": "Voordeur licht"}) } else { Value::Null },
+            "doors": doors, "garage": (self.has("garage") || self.has("garageStatus")).then(|| self.garage()),
+            "door_light": if self.s(light).is_some() { json!({"entity": light, "on": self.is_on(light), "name": self.t("door_light")}) } else { Value::Null },
         })
     }
 
     pub fn all(&self) -> Sections {
         let mut m = Sections::new();
+        m.insert("lang", json!(self.lang));
         m.insert("header", self.header());
         m.insert("facts", self.facts());
         m.insert("room", self.room());
@@ -1183,6 +1276,180 @@ mod tests {
         .into_iter()
         .collect();
         (cfg, reg, states)
+    }
+
+    /// The house config of the PaperHass Dashboard integration (made by its builder), in English.
+    #[test]
+    fn dashboard_config_in_english() {
+        let (_, reg, mut st) = fixture();
+        let cfg = evaluate(include_str!("../../tests/fixtures/dashboard-sample.js")).unwrap();
+        assert_eq!(cfg["LANG"], "en");
+        st.extend([
+            st_("binary_sensor.front", "on"),
+            st_("binary_sensor.back", "off"),
+            st_("script.all_off", "off"),
+            st_("sensor.battery_level", "64"),
+            st_("sensor.battery_power", "-850"),
+        ]);
+        let h = Home::new(&cfg, &reg, &st);
+        let all = h.all();
+        assert_eq!(all["lang"], "en");
+        // only the tiles that are set up: lights, grid, front door (no garage, no oil)
+        let labels: Vec<&str> = all["facts"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|f| f["label"].as_str().unwrap())
+            .collect();
+        assert_eq!(labels, ["lights on", "To the grid", "Front door"]);
+        assert_eq!(all["facts"][2]["value"], "Open");
+        assert_eq!(all["facts"][1]["value"], "1.2 kW"); // English number format
+        assert_eq!(nf_in("en", 1234.5, 1), "1,234.5");
+        // doors from E.doors, in that order, with their names
+        let doors = &all["veiligheid"]["doors"];
+        assert_eq!(doors[0]["name"], "Front door");
+        assert_eq!(doors[1]["name"], "Back door");
+        assert_eq!(doors[1]["text"], "Closed");
+        assert!(all["veiligheid"]["garage"].is_null());
+        // energy: four cards, only the grid is set up
+        let set: Vec<bool> = all["energy"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|e| e["set"] == true)
+            .collect();
+        assert_eq!(set, [false, false, true, true]);
+        assert_eq!(all["energy"][3]["value"], "64%");
+        assert_eq!(all["energy"][3]["sub"], "discharging 850 W"); // battery power in or out
+        assert_eq!(all["energy"][2]["label"], "To grid");
+        assert_eq!(all["klimaat"]["boiler_set"], false);
+        assert_eq!(all["klimaat"]["oil_set"], false);
+        // robot, quick buttons and the room card in English
+        assert_eq!(all["robot"]["name"], "Robo");
+        assert_eq!(all["robot"]["status"], "Docked");
+        assert_eq!(all["robot"]["battery"], "battery 100%");
+        assert_eq!(all["robot"]["rooms"][0]["name"], "Whole house");
+        assert_eq!(all["snel"][0]["name"], "All off");
+        assert_eq!(all["snel"][0]["icon"], "mdi:power");
+        assert_eq!(all["room"]["title"], "You are in");
+        // the room card: every tappable device, lights first, not only lights
+        let chips = all["room"]["chips"].as_array().unwrap();
+        assert!(!chips.is_empty());
+        let first_other = chips
+            .iter()
+            .position(|c| c["light"] != true)
+            .unwrap_or(chips.len());
+        assert!(
+            chips[first_other..].iter().all(|c| c["light"] != true),
+            "lights come first"
+        );
+        assert_eq!(all["header"]["weather"], "Fog");
+        assert_eq!(all["header"]["humidity"], "98% humidity");
+        // rooms come from the HA floors (FLOORS is null)
+        assert_eq!(all["floors"][0]["name"], "Downstairs");
+    }
+
+    /// Writes the English sample of the desktop mock (`dev/render.py … --lang=en`) from the dashboard config.
+    /// Run by hand: `cargo test write_english_mock -- --ignored`.
+    #[test]
+    #[ignore]
+    fn write_english_mock() {
+        use crate::ha::calendar::Event;
+        use crate::thuis::feeds;
+        use chrono::{TimeZone, Utc};
+        let (_, mut reg, mut st) = fixture();
+        let cfg = evaluate(include_str!("../../tests/fixtures/dashboard-sample.js")).unwrap();
+        st.extend([
+            st_("binary_sensor.front", "off"),
+            st_("binary_sensor.back", "on"),
+            st_("script.all_off", "off"),
+            st_("sensor.battery_level", "64"),
+            st_("sensor.battery_power", "1240"),
+        ]);
+        // more devices in the bedroom (the room card), one with a long name
+        for (id, name, on) in [
+            ("light.reading_lamp", "Reading lamp", "on"),
+            ("light.wardrobe_led", "Wardrobe light", "off"),
+            (
+                "switch.electric_blanket",
+                "Electric blanket on the left side of the bed",
+                "off",
+            ),
+            ("fan.ceiling_fan", "Ceiling fan", "off"),
+            ("cover.bedroom_blinds", "Blinds", "open"),
+            ("media_player.bedroom_speaker", "Speaker", "off"),
+        ] {
+            reg.ents.insert(
+                id.into(),
+                Ent {
+                    area_id: Some("bedroom".into()),
+                    platform: "zha".into(),
+                    ..Default::default()
+                },
+            );
+            st.insert(
+                id.into(),
+                json!({"entity_id": id, "state": on, "attributes": {"friendly_name": name}}),
+            );
+        }
+        let mut home = Value::Object(
+            Home::new(&cfg, &reg, &st)
+                .all()
+                .into_iter()
+                .map(|(k, v)| (k.to_string(), v))
+                .collect(),
+        );
+        home["mode"] = json!("thuis");
+        home["header"]["tz_offset"] = json!(60);
+        let tz = feeds::tz("Europe/Brussels");
+        let now = Utc.with_ymd_and_hms(2026, 12, 7, 15, 30, 0).unwrap();
+        let r = json!({"response": {"weather.home": {"forecast": [
+            {"datetime": "2026-12-07T11:00:00+00:00", "condition": "fog", "temperature": 6.6, "templow": 4.6},
+            {"datetime": "2026-12-08T11:00:00+00:00", "condition": "cloudy", "temperature": 5.2, "templow": 4.0},
+            {"datetime": "2026-12-09T11:00:00+00:00", "condition": "rainy", "temperature": 7.1, "templow": 3.2},
+            {"datetime": "2026-12-10T11:00:00+00:00", "condition": "partlycloudy", "temperature": 8.0, "templow": 2.5},
+            {"datetime": "2026-12-11T11:00:00+00:00", "condition": "sunny", "temperature": 6.0, "templow": 0.5}
+        ]}}});
+        let ev = |s: &str, e: &str, t: &str| Event {
+            calendar: "calendar.family".into(),
+            summary: t.into(),
+            start: s.into(),
+            end: e.into(),
+            all_day: s.len() == 10,
+            location: String::new(),
+            description: String::new(),
+        };
+        let events = vec![
+            ev("2026-12-07", "2026-12-08", "Bins out"),
+            ev(
+                "2026-12-07T18:30:00+01:00",
+                "2026-12-07T19:30:00+01:00",
+                "Swimming",
+            ),
+            ev(
+                "2026-12-08T09:00:00+01:00",
+                "2026-12-08T10:00:00+01:00",
+                "Dentist",
+            ),
+            ev(
+                "2026-12-10T20:00:00+01:00",
+                "2026-12-10T22:00:00+01:00",
+                "Film night",
+            ),
+        ];
+        let text = format!(
+            ".pragma library\n// English sample of the Thuis home model, made by `cargo test write_english_mock -- --ignored`\n// from tests/fixtures/dashboard-sample.js (PaperHass Dashboard). Values are examples.\nvar home = {};\nvar forecast = {};\nvar agenda = {};\n",
+            home, feeds::forecast(&cfg, &r, "weather.home", &tz, now), feeds::agenda(&cfg, &events, &tz, now, 8)
+        );
+        let p = concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../dev/mock/net/asivery/AppLoad/home-sample-en.js"
+        );
+        std::fs::write(p, text).unwrap();
+    }
+
+    fn st_(id: &str, s: &str) -> (String, Value) {
+        st(id, s, json!({}))
     }
 
     #[test]

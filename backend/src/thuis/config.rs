@@ -22,6 +22,7 @@ const MAX_SIZE: u64 = 8 * 1024 * 1024;
 /// Constants we read. Regexes are exported as `{source, flags}`.
 const KEYS: &[&str] = &[
     "APP_VERSION",
+    "LANG",
     "AREA_NL",
     "FLOORS",
     "HIDE_AREAS",
@@ -98,14 +99,16 @@ pub fn evaluate(src: &str) -> Result<Value> {
     Ok(v)
 }
 
-/// Download the panel file from HA (blocking; call in spawn_blocking).
-pub fn download(base_url: &str) -> Result<String> {
+/// Download the panel file from HA (blocking; call in spawn_blocking). The token is sent along:
+/// the PaperHass Dashboard integration needs it, the Thuis panel's static file ignores it.
+pub fn download(base_url: &str, token: &str) -> Result<String> {
     let url = format!("{}{}", base_url.trim_end_matches('/'), PANEL_PATH);
     let agent = ureq::AgentBuilder::new()
         .timeout(Duration::from_secs(20))
         .build();
     let resp = agent
         .get(&url)
+        .set("Authorization", &format!("Bearer {token}"))
         .call()
         .map_err(|e| anyhow!("GET {url}: {e}"))?;
     let mut body = String::new();
@@ -117,8 +120,8 @@ pub fn download(base_url: &str) -> Result<String> {
 }
 
 /// Download + evaluate, with a cache file for offline starts.
-pub fn load(base_url: &str, cache: &Path) -> Result<Value> {
-    match download(base_url).and_then(|src| evaluate(&src)) {
+pub fn load(base_url: &str, token: &str, cache: &Path) -> Result<Value> {
+    match download(base_url, token).and_then(|src| evaluate(&src)) {
         Ok(v) => {
             if let Some(d) = cache.parent() {
                 let _ = std::fs::create_dir_all(d);

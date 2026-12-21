@@ -23,6 +23,11 @@ ssh_ 'test -d /home/root/xovi/exthome/appload' || {
 echo "→ Copying app"
 tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT
 unzip -q "$zip" -d "$tmp"
+# A CI artifact from GitHub wraps the package zip in one more zip: unpack that one too.
+if [ ! -d "$tmp/paperhass" ] && inner=$(ls "$tmp"/paperhass-*.zip 2>/dev/null | head -1) && [ -n "$inner" ]; then
+  unzip -q "$inner" -d "$tmp"
+fi
+[ -d "$tmp/paperhass" ] || { echo "No paperhass/ folder in $zip (is it a PaperHass package?)"; exit 1; }
 ssh_ 'rm -rf /home/root/xovi/exthome/appload/paperhass.new'
 scp -q -r "$tmp/paperhass" "root@$host:/home/root/xovi/exthome/appload/paperhass.new"
 ssh_ 'cd /home/root/xovi/exthome/appload && rm -rf paperhass && mv paperhass.new paperhass && chmod +x paperhass/backend/entry'

@@ -49,6 +49,7 @@
         <file>ui/thuis/TabBar.qml</file>
         <file>ui/thuis/ThuisShell.qml</file>
         <file>ui/thuis/ThuisTab.qml</file>
+        <file>ui/thuis/Tr.js</file>
         <file>ui/thuis/VeiligheidTab.qml</file>
         <file>ui/thuis/WeatherAgenda.qml</file>
     </qresource>

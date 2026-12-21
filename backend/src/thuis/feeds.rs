@@ -1,5 +1,6 @@
 //! Weather forecast and agenda, formatted like the Thuis panel (Dutch, local time of HA).
 
+use super::lang::{self, tr};
 use super::model::{day_name, month_short};
 use crate::ha::calendar::Event;
 use chrono::{DateTime, Datelike, Duration, NaiveDate, TimeZone, Utc};
@@ -53,7 +54,7 @@ pub fn forecast(cfg: &Value, result: &Value, weather: &str, tz: &Tz, now: DateTi
         .take(5)
         .map(|(d, f)| {
             let cond = f["condition"].as_str().unwrap_or("");
-            let label = if d == today { "Vandaag".to_string() } else { day_name(cfg, d.weekday().num_days_from_sunday()).chars().take(2).collect() };
+            let label = if d == today { tr(lang::of(cfg), "today").to_string() } else { day_name(cfg, d.weekday().num_days_from_sunday()).chars().take(2).collect() };
             json!({"day": label, "icon": cfg["WEATHER"][cond][1].as_str().unwrap_or("mdi:weather-cloudy"),
                 "text": cfg["WEATHER"][cond][0].as_str().unwrap_or(cond), "max": round_deg(&f["temperature"]), "min": round_deg(&f["templow"])})
         })
@@ -120,7 +121,7 @@ pub fn agenda(cfg: &Value, events: &[Event], tz: &Tz, now: DateTime<Utc>, days: 
                 continue;
             }
             let time = if e.all_day {
-                "Hele dag".to_string()
+                tr(lang::of(cfg), "all_day").to_string()
             } else {
                 format!(
                     "{}–{}",
@@ -144,8 +145,8 @@ pub fn agenda(cfg: &Value, events: &[Event], tz: &Tz, now: DateTime<Utc>, days: 
         }
         list.sort_by(|a, b| a.0.cmp(&b.0).then(a.1.cmp(&b.1)));
         let label = match i {
-            0 => "Vandaag".to_string(),
-            1 => "Morgen".to_string(),
+            0 => tr(lang::of(cfg), "today").to_string(),
+            1 => tr(lang::of(cfg), "tomorrow").to_string(),
             _ => format!(
                 "{} {} {}",
                 day_name(cfg, day.weekday().num_days_from_sunday()),
@@ -191,6 +192,41 @@ mod tests {
         let (s, e) = agenda_range(&tz, now(), 8);
         assert_eq!(s, "2026-12-07T00:00:00+01:00");
         assert_eq!(e, "2026-12-15T00:00:00+01:00");
+    }
+
+    #[test]
+    fn english_from_the_dashboard_config() {
+        let cfg = evaluate(include_str!("../../tests/fixtures/dashboard-sample.js")).unwrap();
+        let tz = tz("Europe/Brussels");
+        let r = json!({"response": {"weather.home": {"forecast": [
+            {"datetime": "2026-12-07T11:00:00+00:00", "condition": "fog", "temperature": 6.6, "templow": 4.6},
+            {"datetime": "2026-12-08T11:00:00+00:00", "condition": "cloudy", "temperature": 5.2, "templow": 4.0}
+        ]}}});
+        let f = forecast(&cfg, &r, "weather.home", &tz, now());
+        assert_eq!(f[0]["day"], "Today");
+        assert_eq!(f[0]["text"], "Fog");
+        assert_eq!(f[1]["day"], "Tu");
+        let events = vec![
+            ev("calendar.family", "2026-12-07", "2026-12-08", "Bins"),
+            ev(
+                "calendar.family",
+                "2026-12-08T09:00:00+01:00",
+                "2026-12-08T10:00:00+01:00",
+                "Dentist",
+            ),
+            ev(
+                "calendar.family",
+                "2026-12-09T09:00:00+01:00",
+                "2026-12-09T10:00:00+01:00",
+                "Football",
+            ),
+        ];
+        let a = agenda(&cfg, &events, &tz, now(), 8);
+        assert_eq!(a[0]["label"], "Today");
+        assert_eq!(a[0]["events"][0]["time"], "All day");
+        assert_eq!(a[0]["events"][0]["calendar"], "Family");
+        assert_eq!(a[1]["label"], "Tomorrow");
+        assert_eq!(a[2]["label"], "Wednesday 9 Dec");
     }
 
     #[test]

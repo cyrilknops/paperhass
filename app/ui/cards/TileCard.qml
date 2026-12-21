@@ -7,7 +7,7 @@ Rectangle {
     property var card
     readonly property string entity: card ? card.entity : ""
     readonly property var s: app.states[entity]
-    readonly property bool on: U.isOn(s)
+    readonly property bool on: app.on(entity, U.isOn(s))   // optimistic
     readonly property bool canTap: U.tappable(entity) && !U.unavailable(s)
     height: app.target * 1.5
     radius: 12

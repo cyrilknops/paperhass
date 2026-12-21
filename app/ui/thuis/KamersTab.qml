@@ -36,7 +36,7 @@ Item {
                                     Text { anchors.horizontalCenter: parent.horizontalCenter; text: modelData.name; font.pixelSize: app.fontS; font.bold: true; color: parent.parent.fg }
                                     Text {
                                         anchors.horizontalCenter: parent.horizontalCenter
-                                        text: [modelData.temp || "", modelData.lights_on > 0 ? modelData.lights_on + " aan" : ""].filter(function (x) { return x }).join(" · ")
+                                        text: [modelData.temp || "", modelData.lights_on > 0 ? modelData.lights_on + app.tr("n_on") : ""].filter(function (x) { return x }).join(" · ")
                                         font.pixelSize: app.fontXS; color: modelData.lights_on > 0 ? app.light : app.grey
                                     }
                                 }

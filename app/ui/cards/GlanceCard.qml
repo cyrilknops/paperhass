@@ -18,7 +18,7 @@ CardFrame {
                 width: (grid.width - (grid.columns - 1) * grid.spacing) / grid.columns
                 height: app.target
                 radius: 8
-                color: U.tappable(modelData.entity) && U.isOn(s) ? app.light : "white"
+                color: U.tappable(modelData.entity) && app.on(modelData.entity, U.isOn(s)) ? app.light : "white"
                 Column {
                     anchors.centerIn: parent
                     width: parent.width - app.gap

@@ -23,6 +23,8 @@ use tokio::sync::mpsc;
 const BACKOFF: &[u64] = &[1, 2, 5, 10, 30];
 const PING_EVERY: Duration = Duration::from_secs(30);
 const FEEDS_EVERY: Duration = Duration::from_secs(30 * 60);
+/// The energy section (sun, house, grid, battery) changes every second: send it more often than the rest.
+const ENERGY_EVERY: Duration = Duration::from_millis(1000);
 const TICK: Duration = Duration::from_millis(500);
 /// Wall clock moved this much more than the monotonic clock: the device was asleep.
 const RESUME_GAP: Duration = Duration::from_secs(5);
@@ -50,6 +52,7 @@ pub struct App {
     backoff: usize,
     next_attempt: Instant,
     last_flush: Instant,
+    last_energy: Instant,
     last_ping: Instant,
 }
 
@@ -87,6 +90,7 @@ impl App {
             backoff: 0,
             next_attempt: now,
             last_flush: now - Duration::from_secs(3600),
+            last_energy: now - Duration::from_secs(3600),
             last_ping: now,
             thuis: None,
             reg: Registry::default(),
@@ -257,8 +261,10 @@ impl App {
             .to_string();
         self.reg = reg;
         let url = cfg.url.clone();
+        let token = cfg.token.clone();
         let cache = self.cfg_path.with_file_name("thuis.json");
-        let t = tokio::task::spawn_blocking(move || thuis_config::load(&url, &cache)).await??;
+        let t =
+            tokio::task::spawn_blocking(move || thuis_config::load(&url, &token, &cache)).await??;
         eprintln!(
             "[thuis] config {} loaded: {} labels, {} snelknoppen",
             t["APP_VERSION"].as_str().unwrap_or("?"),
@@ -270,6 +276,22 @@ impl App {
         self.send_home();
         self.load_feeds();
         Ok(())
+    }
+
+    /// Send only the energy section, when it changed since the last send.
+    fn send_energy(&mut self) {
+        let Some(t) = &self.thuis else { return };
+        let text = Home::new(t, &self.reg, &self.store.raw)
+            .energy()
+            .to_string();
+        if self.sent.get("energy") == Some(&text) {
+            return;
+        }
+        let _ = self.ipc.send(
+            B_HOME,
+            &format!("{{\"section\":\"energy\",\"data\":{text}}}"),
+        );
+        self.sent.insert("energy", text);
     }
 
     /// Send the home model sections that changed since the last send.
@@ -481,6 +503,14 @@ impl App {
     }
 
     async fn on_tick(&mut self) {
+        // Between the throttled updates, the energy section alone (only sent when it changed).
+        if self.store.raw_dirty
+            && self.thuis.is_some()
+            && self.last_energy.elapsed() >= ENERGY_EVERY
+        {
+            self.last_energy = Instant::now();
+            self.send_energy();
+        }
         if (self.store.dirty || (self.store.raw_dirty && self.thuis.is_some()))
             && self.last_flush.elapsed() >= self.throttle()
         {
@@ -535,6 +565,8 @@ impl App {
             "available": available,
             "config_path": self.cfg_path.display().to_string(),
             "rotation": cfg.map(|c| c.rotation).unwrap_or(90),
+            "week_start": cfg.map(|c| c.week_start).unwrap_or(1),
+            "version": env!("CARGO_PKG_VERSION"),
         })
     }
 
@@ -614,10 +646,36 @@ impl App {
                 }
             }
             F_TOGGLE => {
-                let id = body["entity_id"].as_str().unwrap_or("");
-                match services::toggle(id, self.store.state_of(id)) {
-                    Some(cmd) => self.spawn_call(cmd, |_, _| {}),
-                    None => self.send_error(format!("{id} cannot be toggled")),
+                // The tablet shows the new state at once (optimistic); an error names the entity,
+                // so the tablet puts that button back.
+                let id = body["entity_id"].as_str().unwrap_or("").to_string();
+                match (
+                    services::toggle(&id, self.store.state_of(&id)),
+                    self.client.clone(),
+                ) {
+                    (Some(cmd), Some(client)) => {
+                        let ipc = self.ipc.clone();
+                        tokio::spawn(async move {
+                            if let Err(e) = client.command(cmd).await {
+                                let _ = ipc.send_json(
+                                    B_ERROR,
+                                    &json!({"message": format!("{e:#}"), "entity": id}),
+                                );
+                            }
+                        });
+                    }
+                    (None, _) => {
+                        let _ = self.ipc.send_json(
+                            B_ERROR,
+                            &json!({"message": format!("{id} cannot be toggled"), "entity": id}),
+                        );
+                    }
+                    (_, None) => {
+                        let _ = self.ipc.send_json(
+                            B_ERROR,
+                            &json!({"message": "Not connected to Home Assistant", "entity": id}),
+                        );
+                    }
                 }
             }
             F_CALL => {
@@ -727,6 +785,9 @@ impl App {
                     .filter(|r| [0, 90, 270].contains(r))
                 {
                     cfg.rotation = r as u32;
+                }
+                if let Some(w) = body["week_start"].as_u64().filter(|w| *w <= 1) {
+                    cfg.week_start = w as u32;
                 }
                 cfg.calendars = list("calendars");
                 cfg.writable = list("writable");

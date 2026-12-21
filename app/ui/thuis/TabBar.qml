@@ -4,9 +4,9 @@ import QtQuick
 Item {
     id: tb
     height: 100
-    readonly property var tabs: [["thuis", "Thuis", "mdi:home-variant-outline"], ["kamers", "Kamers", "mdi:floor-plan"],
-        ["klimaat", "Klimaat", "mdi:thermometer"], ["energie", "Energie", "mdi:lightning-bolt-outline"],
-        ["veiligheid", "Veiligheid", "mdi:shield-home-outline"], ["calendar", "Agenda", "mdi:calendar-month-outline"]]
+    readonly property var tabs: [["thuis", app.tr("tab_home"), "mdi:home-variant-outline"], ["kamers", app.tr("tab_rooms"), "mdi:floor-plan"],
+        ["klimaat", app.tr("tab_climate"), "mdi:thermometer"], ["energie", app.tr("tab_energy"), "mdi:lightning-bolt-outline"],
+        ["veiligheid", app.tr("tab_security"), "mdi:shield-home-outline"], ["calendar", app.tr("tab_agenda"), "mdi:calendar-month-outline"]]
 
     Rectangle {
         id: bar
@@ -41,8 +41,8 @@ Item {
         Text {
             anchors.verticalCenter: parent.verticalCenter
             font.pixelSize: app.fontXS; color: app.grey
-            text: app.status.state === "connected" ? "Bijgewerkt " + app.ago(app.status.last_update)
-                : app.status.state === "error" ? "Fout: " + (app.status.message || "") : app.status.state === "no_config" ? "Geen configuratie" : "Verbinden…"
+            text: app.status.state === "connected" ? app.tr("updated") + app.ago(app.status.last_update)
+                : app.status.state === "error" ? app.tr("error") + (app.status.message || "") : app.status.state === "no_config" ? app.tr("no_config") : app.tr("connecting")
             width: Math.min(implicitWidth, 420); elide: Text.ElideRight
         }
     }

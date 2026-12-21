@@ -7,8 +7,8 @@ Item {
     // HA local time: the tablet clock runs in UTC, so shift by the HA offset
     readonly property var now: new Date(clock.now + (h.tz_offset || 0) * 60000)
     readonly property int hour: now.getUTCHours()
-    readonly property var days: ["zondag", "maandag", "dinsdag", "woensdag", "donderdag", "vrijdag", "zaterdag"]
-    readonly property var months: ["januari", "februari", "maart", "april", "mei", "juni", "juli", "augustus", "september", "oktober", "november", "december"]
+    readonly property var days: app.trDays()
+    readonly property var months: app.trMonths()
     function pad(n) { return n < 10 ? "0" + n : "" + n }
     height: 150
 
@@ -16,12 +16,12 @@ Item {
         anchors { left: parent.left; verticalCenter: parent.verticalCenter }
         spacing: 6
         Text {
-            text: (hd.hour < 6 ? "Goedenacht" : hd.hour < 12 ? "Goedemorgen" : hd.hour < 18 ? "Goedemiddag" : "Goedenavond") + (hd.h.name ? ", " + hd.h.name : "")
+            text: app.tr(hd.hour < 6 ? "greet_night" : hd.hour < 12 ? "greet_morning" : hd.hour < 18 ? "greet_afternoon" : "greet_evening") + (hd.h.name ? ", " + hd.h.name : "")
             font.pixelSize: app.fontXL; font.bold: true; color: app.ink
         }
         Text {
             text: hd.days[hd.now.getUTCDay()].charAt(0).toUpperCase() + hd.days[hd.now.getUTCDay()].slice(1) + " " + hd.now.getUTCDate() + " " + hd.months[hd.now.getUTCMonth()]
-                  + (hd.h.outside ? ", " + hd.h.outside + " buiten" : "") + (hd.h.weather ? " en " + hd.h.weather.toLowerCase() : "")
+                  + (hd.h.outside ? ", " + hd.h.outside + app.tr("outside") : "") + (hd.h.weather ? app.tr("and") + hd.h.weather.toLowerCase() : "")
             font.pixelSize: app.fontS; color: app.grey
         }
     }

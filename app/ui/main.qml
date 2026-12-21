@@ -1,6 +1,7 @@
 import QtQuick
 import net.asivery.AppLoad 1.0
 import "Util.js" as U
+import "thuis/Tr.js" as Tr
 import "components"
 import "pages"
 import "thuis"
@@ -40,6 +41,7 @@ Rectangle {
     property string page: "thuis"
     property string roomId: ""
     property var calEvents: ({ start: "", end: "", events: [] })
+    property string calendarMode: "day"        // Agenda: day, week or month
     property var calResult: null
     property var forecast: []
     property var agenda: []
@@ -51,6 +53,7 @@ Rectangle {
     QtObject {
         id: home
         property string mode: ""
+        property string lang: "nl"
         property var header: null
         property var facts: null
         property var room: null
@@ -64,7 +67,25 @@ Rectangle {
     readonly property bool thuis: home.mode === "thuis"
 
     function send(type, obj) { endpoint.sendMessage(type, obj === undefined ? "" : JSON.stringify(obj)) }
-    function toggle(id) { send(U.F_TOGGLE, { entity_id: id }) }
+    // Optimistic toggles: a button shows its new state at once. It goes back when the backend reports an
+    // error for that entity, and after PENDING_MS it follows Home Assistant again (by then HA has the new state).
+    readonly property int pendingMs: 10000
+    property var pending: ({})                 // entity_id -> { want: bool, at: ms }
+    function on(id, serverOn) { var p = pending[id]; return p ? p.want : !!serverOn }
+    function toggle(id, serverOn) {
+        var cur = on(id, serverOn === undefined ? U.isOn(states[id]) : serverOn)
+        var p = Object.assign({}, pending); p[id] = { want: !cur, at: Date.now() }; pending = p
+        send(U.F_TOGGLE, { entity_id: id })
+    }
+    function settle(id) { if (id in pending) { var p = Object.assign({}, pending); delete p[id]; pending = p } }
+    Timer {
+        interval: 1000; repeat: true; running: Object.keys(app.pending).length > 0
+        onTriggered: {
+            var now = Date.now(), p = {}, changed = false
+            for (var k in app.pending) { if (now - app.pending[k].at < app.pendingMs) p[k] = app.pending[k]; else changed = true }
+            if (changed) app.pending = p
+        }
+    }
     function call(domain, service, data, target) { send(U.F_CALL, { domain: domain, service: service, data: data || null, target: target || null }) }
     function st(id) { return states[id] }
     function showError(t) { errorText = t; errorTimer.restart() }
@@ -89,7 +110,10 @@ Rectangle {
         }
         return null
     }
-    function ago(ms) { return U.timeAgo(ms, clock.now).replace("just now", "zonet").replace(" min ago", " min geleden").replace("never", "nooit") }
+    function tr(key) { return Tr.t(home.lang, key) }
+    function trDays() { return Tr.days(home.lang) }
+    function trMonths() { return Tr.months(home.lang) }
+    function ago(ms) { return U.timeAgo(ms, clock.now).replace("just now", tr("just_now")).replace(" min ago", tr("min_ago")).replace("never", tr("never")) }
 
     AppLoad {
         id: endpoint
@@ -104,7 +128,7 @@ Rectangle {
             case U.B_SETTINGS: app.settings = v; break
             case U.B_CAL_EVENTS: app.calEvents = v; break
             case U.B_CAL_RESULT: app.calResult = v; break
-            case U.B_ERROR: app.showError(v.message); break
+            case U.B_ERROR: if (v.entity) app.settle(v.entity); app.showError(v.message); break
             case U.B_HOME: if (v.section in home) home[v.section] = v.data; break
             case U.B_FORECAST: app.forecast = v || []; break
             case U.B_AGENDA: app.agenda = v || []; break
