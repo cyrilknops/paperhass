@@ -36,4 +36,12 @@ function events(start) { var b = new Date(start); return [
   { calendar: "calendar.work", summary: "Stand-up", start: iso(b,0,9,30), end: iso(b,0,9,45), all_day: false },
   { calendar: "calendar.family", summary: "Dentist", start: iso(b,1,9,0), end: iso(b,1,9,30), all_day: false, location: "Centrum" },
   { calendar: "calendar.family", summary: "Dinner with friends", start: iso(b,2,19,0), end: iso(b,2,22,0), all_day: false },
-  { calendar: "calendar.work", summary: "Deploy paperhass v0.1", start: iso(b,3,14,0), end: iso(b,3,15,0), all_day: false } ] }
+  { calendar: "calendar.work", summary: "Deploy paperhass v0.1", start: iso(b,3,14,0), end: iso(b,3,15,0), all_day: false },
+  // a busy day and a holiday over several days, for the month view
+  { calendar: "calendar.family", summary: "School trip", start: ymd(b,10), end: ymd(b,11), all_day: true },
+  { calendar: "calendar.work", summary: "Planning", start: iso(b,10,9,0), end: iso(b,10,10,0), all_day: false },
+  { calendar: "calendar.work", summary: "Review", start: iso(b,10,11,0), end: iso(b,10,12,0), all_day: false },
+  { calendar: "calendar.family", summary: "Football", start: iso(b,10,17,0), end: iso(b,10,18,30), all_day: false },
+  { calendar: "calendar.family", summary: "Birthday dinner", start: iso(b,10,19,0), end: iso(b,10,22,0), all_day: false },
+  { calendar: "calendar.holidays_be", summary: "Christmas holiday", start: ymd(b,22), end: ymd(b,26), all_day: true },
+  { calendar: "calendar.family", summary: "Swimming lesson for the kids", start: iso(b,16,18,30), end: iso(b,16,19,30), all_day: false } ] }

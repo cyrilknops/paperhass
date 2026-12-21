@@ -565,6 +565,7 @@ impl App {
             "available": available,
             "config_path": self.cfg_path.display().to_string(),
             "rotation": cfg.map(|c| c.rotation).unwrap_or(90),
+            "week_start": cfg.map(|c| c.week_start).unwrap_or(1),
             "version": env!("CARGO_PKG_VERSION"),
         })
     }
@@ -784,6 +785,9 @@ impl App {
                     .filter(|r| [0, 90, 270].contains(r))
                 {
                     cfg.rotation = r as u32;
+                }
+                if let Some(w) = body["week_start"].as_u64().filter(|w| *w <= 1) {
+                    cfg.week_start = w as u32;
                 }
                 cfg.calendars = list("calendars");
                 cfg.writable = list("writable");

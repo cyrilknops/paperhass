@@ -41,6 +41,7 @@ Rectangle {
     property string page: "thuis"
     property string roomId: ""
     property var calEvents: ({ start: "", end: "", events: [] })
+    property string calendarMode: "day"        // Agenda: day, week or month
     property var calResult: null
     property var forecast: []
     property var agenda: []

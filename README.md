@@ -53,7 +53,7 @@ room tracker, for example [Room Presence](https://github.com/cyrilknops/room-pre
   Unknown cards show as "not supported", so the layout keeps its shape.
 - **Control** – tap a tile to toggle it. Hold a light for brightness steps. Thermostat with − / +. Buttons run their
   `tap_action` (toggle or `perform-action`).
-- **Calendar** – day and week agenda from HA `calendar.*` entities. Add events (timed or all-day) to the calendars
+- **Calendar** – day, week and month agenda from HA `calendar.*` entities (the week starts on Monday or Sunday, in Settings). Add events (timed or all-day) to the calendars
   that you allow.
 - **E-ink first** – black, white and two greys, no animations, big touch targets, page buttons instead of smooth
   scrolling, and state updates grouped to at most one screen update every 2 s.
@@ -127,6 +127,7 @@ dashboard  = "dashboard-tablet"         # Lovelace url_path; empty = default das
 calendars  = ["calendar.family"]        # shown in the agenda; empty = all calendars
 writable   = ["calendar.family"]        # "+ Event" may add to these
 throttle_ms = 2000                      # min. time between two screen updates
+week_start = 1                          # month view: 1 = Monday, 0 = Sunday
 ```
 
 `dashboard`, `calendars` and `writable` can also be changed on the tablet (Settings page).

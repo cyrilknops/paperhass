@@ -6,6 +6,7 @@ Item {
     id: sp
     property var show: []
     property var write: []
+    property int weekStart: 1   // 1 = Monday, 0 = Sunday (month view)
     property int turn: 90
 
     function copy() {
@@ -13,6 +14,7 @@ Item {
         show = (app.settings.calendars || []).slice()
         write = (app.settings.writable || []).slice()
         turn = app.settings.rotation === undefined ? 90 : app.settings.rotation
+        weekStart = app.settings.week_start === undefined ? 1 : app.settings.week_start
     }
     function flip(list, id) {
         var l = list.slice(), i = l.indexOf(id)
@@ -62,12 +64,19 @@ Item {
                 Btn { icon: "mdi:rotate-left"; text: "Landscape, turned left"; checked: sp.turn === 270; onClicked: sp.turn = 270 }
             }
 
+            Text { text: "Week starts on"; font.pixelSize: app.fontM; font.bold: true }
+            Row {
+                spacing: app.gap
+                Btn { text: "Monday"; checked: sp.weekStart === 1; onClicked: sp.weekStart = 1 }
+                Btn { text: "Sunday"; checked: sp.weekStart === 0; onClicked: sp.weekStart = 0 }
+            }
+
             Text { text: "Keyboard"; font.pixelSize: app.fontM; font.bold: true }
             Btn { text: app.useOwnKeyboard ? "PaperHass keyboard: on" : "PaperHass keyboard: off"; checked: app.useOwnKeyboard; onClicked: app.useOwnKeyboard = !app.useOwnKeyboard }
 
             Row {
                 spacing: app.gap
-                Btn { text: "Save"; checked: true; onClicked: app.send(U.F_SAVE_SETTINGS, { dashboard: dash.text.trim(), calendars: sp.show, writable: sp.write, rotation: sp.turn }) }
+                Btn { text: "Save"; checked: true; onClicked: app.send(U.F_SAVE_SETTINGS, { dashboard: dash.text.trim(), calendars: sp.show, writable: sp.write, rotation: sp.turn, week_start: sp.weekStart }) }
                 Btn { text: "Reload"; onClicked: app.send(U.F_REFRESH) }
             }
             Text {

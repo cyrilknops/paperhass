@@ -65,11 +65,27 @@ function weather(st) {
 function pad(n) { return n < 10 ? "0" + n : "" + n; }
 function startOfDay(d) { return new Date(d.getFullYear(), d.getMonth(), d.getDate()); }
 function addDays(d, n) { return new Date(d.getFullYear(), d.getMonth(), d.getDate() + n, d.getHours(), d.getMinutes()); }
-function startOfWeek(d) { var s = startOfDay(d); var wd = (s.getDay() + 6) % 7; return addDays(s, -wd); } // Monday
+// weekStart: 1 = Monday (default), 0 = Sunday
+function startOfWeek(d, weekStart) {
+    var ws = weekStart === undefined ? 1 : weekStart;
+    var s = startOfDay(d); var wd = (s.getDay() - ws + 7) % 7; return addDays(s, -wd);
+}
+function startOfMonth(d) { return new Date(d.getFullYear(), d.getMonth(), 1); }
+function addMonths(d, n) { return new Date(d.getFullYear(), d.getMonth() + n, 1); }
+// Days shown in a month grid: whole weeks from the week of the 1st to the week of the last day.
+function monthGridDays(d, weekStart) {
+    var first = startOfMonth(d), start = startOfWeek(first, weekStart);
+    var last = new Date(d.getFullYear(), d.getMonth() + 1, 0);
+    var n = Math.round((startOfDay(last) - start) / 86400000) + 1;
+    return Math.ceil(n / 7) * 7;
+}
 function ymd(d) { return d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate()); }
 function hm(d) { return pad(d.getHours()) + ":" + pad(d.getMinutes()); }
 var DAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 var MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+var MONTHS_FULL = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+function monthLabel(d) { return MONTHS_FULL[d.getMonth()] + " " + d.getFullYear(); }
+function weekdayShort(i) { return DAYS[i].slice(0, 3); }
 function dayLabel(d) { return DAYS[d.getDay()] + " " + d.getDate() + " " + MONTHS[d.getMonth()]; }
 
 // "2026-12-07" (all-day) is a local date; date-times carry an offset.

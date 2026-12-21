@@ -26,7 +26,7 @@ if view.status() != QQuickView.Ready:
 view.show()
 root = view.rootObject().findChild(object, "paperhass") or view.rootObject()
 steps = [("thuis", {}), ("kamers", {}), ("room", {"roomId": "office"}), ("klimaat", {}), ("energie", {}),
-         ("veiligheid", {}), ("calendar", {}), ("settings", {})]
+         ("veiligheid", {}), ("calendar", {}), ("calendar", {"calendarMode": "month"}), ("settings", {})]
 if "--classic" in sys.argv:
     steps = [("thuis", {}), ("calendar", {}), ("settings", {})]
 if "--one" in sys.argv:

@@ -228,14 +228,17 @@ async fn full_flow() {
     // settings save writes the file
     front.send_json(
         F_SAVE_SETTINGS,
-        &json!({"dashboard": "tablet", "calendars": ["calendar.family"], "writable": []}),
+        &json!({"dashboard": "tablet", "calendars": ["calendar.family"], "writable": [], "week_start": 0}),
     );
     wait_for(&mut front_rx, B_SETTINGS, |v| {
-        v["calendars"][0] == "calendar.family" && v["writable"].as_array().unwrap().is_empty()
+        v["calendars"][0] == "calendar.family"
+            && v["writable"].as_array().unwrap().is_empty()
+            && v["week_start"] == 0
     })
     .await;
     let saved = std::fs::read_to_string(&cfg).unwrap();
     assert!(saved.contains("calendar.family"));
+    assert!(saved.contains("week_start = 0"));
     assert!(saved.contains("secret")); // token kept
 
     std::fs::remove_dir_all(dir).ok();

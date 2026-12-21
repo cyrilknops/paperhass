@@ -25,6 +25,13 @@ pub struct Config {
     /// Turn the UI on the portrait screen: 0 (portrait), 90 or 270 (landscape).
     #[serde(default = "default_rotation")]
     pub rotation: u32,
+    /// First day of the week in the month view: 1 = Monday (default), 0 = Sunday.
+    #[serde(default = "default_week_start")]
+    pub week_start: u32,
+}
+
+fn default_week_start() -> u32 {
+    1
 }
 
 fn default_rotation() -> u32 {
@@ -143,6 +150,7 @@ calendars = ["calendar.family"]
         assert_eq!(c.dashboard_path(), Some("tablet"));
         assert!(c.writable.is_empty());
         assert_eq!(c.throttle_ms, 2000);
+        assert_eq!(c.week_start, 1); // Monday when not set
     }
 
     #[test]
