@@ -537,6 +537,7 @@ impl App {
             "available": available,
             "config_path": self.cfg_path.display().to_string(),
             "rotation": cfg.map(|c| c.rotation).unwrap_or(90),
+            "version": env!("CARGO_PKG_VERSION"),
         })
     }
 

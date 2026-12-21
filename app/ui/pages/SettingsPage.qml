@@ -56,9 +56,10 @@ Item {
             Text { text: "Screen"; font.pixelSize: app.fontM; font.bold: true }
             Row {
                 spacing: app.gap
-                Btn { text: "Portrait"; checked: sp.turn === 0; onClicked: sp.turn = 0 }
-                Btn { text: "Landscape ↻"; checked: sp.turn === 90; onClicked: sp.turn = 90 }
-                Btn { text: "Landscape ↺"; checked: sp.turn === 270; onClicked: sp.turn = 270 }
+                // 90 and 270 are both landscape: the screen turned a quarter right or left
+                Btn { icon: "mdi:crop-portrait"; text: "Portrait"; checked: sp.turn === 0; onClicked: sp.turn = 0 }
+                Btn { icon: "mdi:rotate-right"; text: "Landscape, turned right"; checked: sp.turn === 90; onClicked: sp.turn = 90 }
+                Btn { icon: "mdi:rotate-left"; text: "Landscape, turned left"; checked: sp.turn === 270; onClicked: sp.turn = 270 }
             }
 
             Text { text: "Keyboard"; font.pixelSize: app.fontM; font.bold: true }
@@ -72,6 +73,7 @@ Item {
             Text {
                 width: parent.width; wrapMode: Text.Wrap; font.pixelSize: app.fontS - 4; color: app.grey
                 text: "Config file: " + (app.settings.config_path || "") + "\nHome Assistant " + (app.status.ha_version || "—")
+                      + "\nPaperHass " + (app.settings.version || "—")
                       + "\nURL and token: edit the config file or run scripts/install.sh again."
             }
         }

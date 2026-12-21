@@ -900,12 +900,26 @@ impl<'a> Home<'a> {
     fn room_card(&self, area: &str) -> Value {
         let a = self.reg.areas.iter().find(|a| a.area_id == area);
         let devices = self.devices(area);
-        let chips: Vec<Value> = devices
+        // Everything you can tap in the room (as the room page): lights first, then the other devices.
+        const TAPPABLE: &[&str] = &[
+            "light",
+            "switch",
+            "fan",
+            "cover",
+            "humidifier",
+            "media_player",
+            "vacuum",
+            "input_boolean",
+        ];
+        let mut chips: Vec<Value> = devices
             .iter()
-            .filter(|d| d["light"] == true && d["locked"].is_null())
-            .take(4)
+            .filter(|d| {
+                d["locked"].is_null() && TAPPABLE.contains(&d["domain"].as_str().unwrap_or(""))
+            })
             .cloned()
             .collect();
+        chips.sort_by_key(|d| d["light"] != true); // stable: keeps the room page order within each group
+        chips.truncate(12);
         let climate = self
             .climate_list(area)
             .into_iter()
@@ -1301,6 +1315,17 @@ mod tests {
         assert_eq!(all["snel"][0]["name"], "All off");
         assert_eq!(all["snel"][0]["icon"], "mdi:power");
         assert_eq!(all["room"]["title"], "You are in");
+        // the room card: every tappable device, lights first, not only lights
+        let chips = all["room"]["chips"].as_array().unwrap();
+        assert!(!chips.is_empty());
+        let first_other = chips
+            .iter()
+            .position(|c| c["light"] != true)
+            .unwrap_or(chips.len());
+        assert!(
+            chips[first_other..].iter().all(|c| c["light"] != true),
+            "lights come first"
+        );
         assert_eq!(all["header"]["weather"], "Fog");
         assert_eq!(all["header"]["humidity"], "98% humidity");
         // rooms come from the HA floors (FLOORS is null)
@@ -1315,13 +1340,39 @@ mod tests {
         use crate::ha::calendar::Event;
         use crate::thuis::feeds;
         use chrono::{TimeZone, Utc};
-        let (_, reg, mut st) = fixture();
+        let (_, mut reg, mut st) = fixture();
         let cfg = evaluate(include_str!("../../tests/fixtures/dashboard-sample.js")).unwrap();
         st.extend([
             st_("binary_sensor.front", "off"),
             st_("binary_sensor.back", "on"),
             st_("script.all_off", "off"),
         ]);
+        // more devices in the bedroom (the room card), one with a long name
+        for (id, name, on) in [
+            ("light.reading_lamp", "Reading lamp", "on"),
+            ("light.wardrobe_led", "Wardrobe light", "off"),
+            (
+                "switch.electric_blanket",
+                "Electric blanket on the left side of the bed",
+                "off",
+            ),
+            ("fan.ceiling_fan", "Ceiling fan", "off"),
+            ("cover.bedroom_blinds", "Blinds", "open"),
+            ("media_player.bedroom_speaker", "Speaker", "off"),
+        ] {
+            reg.ents.insert(
+                id.into(),
+                Ent {
+                    area_id: Some("bedroom".into()),
+                    platform: "zha".into(),
+                    ..Default::default()
+                },
+            );
+            st.insert(
+                id.into(),
+                json!({"entity_id": id, "state": on, "attributes": {"friendly_name": name}}),
+            );
+        }
         let mut home = Value::Object(
             Home::new(&cfg, &reg, &st)
                 .all()

@@ -9,7 +9,7 @@ Card {
     inverted: true
     clip: true
     Item {
-        id: top
+        id: head
         x: 28; y: 22; width: parent.width - 56; height: 140
         Icon { id: ri; y: 30; name: rc.isRoom ? (rc.r.icon || "mdi:door") : "mdi:map-marker-outline"; size: 56; color: "white" }
         Column {
@@ -23,7 +23,7 @@ Card {
         }
     }
     Column {
-        anchors { top: top.bottom; topMargin: 6; left: parent.left; leftMargin: 28; right: parent.right; rightMargin: 28 }
+        anchors { top: head.bottom; topMargin: 6; left: parent.left; leftMargin: 28; right: parent.right; rightMargin: 28 }
         spacing: 16
         // radiator stepper
         Row {
@@ -38,15 +38,20 @@ Card {
             }
             Pill { dark: true; icon: "mdi:plus"; width: 84; onClicked: app.stepClimate(rc.c, 1) }
         }
-        Row {
+        // The room's devices as buttons, in rows; a name too long for the card ends in "…".
+        // Only the rows that fit in the card are shown (opacity, so the layout does not change); tap the card for all.
+        Flow {
+            id: chips
             width: parent.width
             spacing: 12
             Repeater {
-                model: rc.isRoom ? (rc.r.chips || []).slice(0, 2) : []
+                model: rc.isRoom ? (rc.r.chips || []) : []
                 Pill {
                     dark: true; checked: modelData.on; icon: modelData.icon; text: modelData.name
-                    fontSize: app.fontXS; height: 68; pad: 18
-                    width: Math.min(implicitWidth, (parent.width - 12) / 2)
+                    fontSize: app.fontXS - 4; height: 60; pad: 12
+                    width: Math.min(implicitWidth, (chips.width - chips.spacing) / 2)   // two side by side
+                    opacity: head.y + head.height + 6 + chips.y + y + height <= rc.height - 28 ? 1 : 0
+                    enabled: opacity > 0
                     onClicked: app.toggle(modelData.entity)
                     onPressAndHold: if (modelData.domain === "light") lightPanel.open(modelData.entity, modelData.name)
                 }
