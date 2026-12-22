@@ -1,5 +1,5 @@
 /*
- * Sample of a Thuis panel file (same structure as thuis-app.js, made-up house).
+ * Sample of a custom panel file with a house config block (made-up house).
  */
 const APP_VERSION = '2026.11.23';
 
@@ -49,7 +49,7 @@ const SNEL = [
   { s: 'script.nacht', n: 'Goedenacht', ic: 'mdi:weather-night', telt: true, doel: Object.fromEntries(['switch.sample_251', 'switch.sample_257'].map((e) => [e, 0])) },
   { s: 'script.einde_tv', n: 'Einde TV', ic: 'mdi:television-off', sub: 'TV uit', als: 'switch.tv', toon: 'aan', doel: { 'switch.tv': 0 } },
 ];
-const VIEWS = [['thuis', 'Thuis', 'mdi:home-variant-outline'], ['kamers', 'Kamers', 'mdi:floor-plan']];
+const VIEWS = [['home', 'Thuis', 'mdi:home-variant-outline'], ['kamers', 'Kamers', 'mdi:floor-plan']];
 const PANEL = { neverOff: ['switch.sample_242'] };
 const WEATHER = { cloudy: ['Bewolkt', 'mdi:weather-cloudy'], fog: ['Mist', 'mdi:weather-fog'] };
 const DAYS = ['zondag', 'maandag', 'dinsdag', 'woensdag', 'donderdag', 'vrijdag', 'zaterdag'];
@@ -59,5 +59,5 @@ const cap2 = (s) => document.title + s;
 
 // ------------------------------------------------------------------ helpers
 const cap = (s) => s;
-class ThuisApp extends HTMLElement {}
-customElements.define('thuis-app', ThuisApp);
+class SamplePanel extends HTMLElement {}
+customElements.define('sample-panel', SamplePanel);

@@ -6,12 +6,12 @@ use crate::ha::lovelace::{self, Layout};
 use crate::ha::services;
 use crate::ha::states::{StateStore, CALENDAR_CREATE_EVENT};
 use crate::ha::ws::{HaClient, HaEvent};
-use crate::ipc::{IpcMessage, IpcSender, MSG_SYSTEM_NEW_COORDINATOR, MSG_SYSTEM_TERMINATE};
-use crate::protocol::*;
-use crate::thuis::{
-    config as thuis_config, feeds,
+use crate::house::{
+    config as house_cfg, feeds,
     model::{Home, Registry},
 };
+use crate::ipc::{IpcMessage, IpcSender, MSG_SYSTEM_NEW_COORDINATOR, MSG_SYSTEM_TERMINATE};
+use crate::protocol::*;
 use chrono::Utc;
 use serde_json::{json, Value};
 use std::collections::HashMap;
@@ -40,12 +40,12 @@ pub struct App {
     generation: u64,
     layout: Option<Layout>,
     layout_error: Option<String>,
-    /// House configs HA serves now ("thuis", "dashboard") and the one in use.
+    /// House configs HA serves now ("panel", "dashboard") and the one in use.
     house_available: Vec<&'static str>,
     house_used: Option<&'static str>,
     watched: HashSet<String>,
     store: StateStore,
-    thuis: Option<Value>,
+    house: Option<Value>,
     reg: Registry,
     sent: HashMap<&'static str, String>,
     last_feeds: Instant,
@@ -97,7 +97,7 @@ impl App {
             last_flush: now - Duration::from_secs(3600),
             last_energy: now - Duration::from_secs(3600),
             last_ping: now,
-            thuis: None,
+            house: None,
             reg: Registry::default(),
             sent: HashMap::new(),
             last_feeds: now,
@@ -212,9 +212,9 @@ impl App {
             .await?;
         let states = client.command(json!({"type": "get_states"})).await?;
         self.store.load(&states);
-        if let Err(e) = self.load_thuis(&client, &cfg).await {
-            eprintln!("[thuis] not available: {e:#}");
-            self.thuis = None;
+        if let Err(e) = self.load_house(&client, &cfg).await {
+            eprintln!("[house] not available: {e:#}");
+            self.house = None;
         }
 
         let mut req = json!({"type": "lovelace/config"});
@@ -239,8 +239,8 @@ impl App {
         Ok(())
     }
 
-    /// Thuis mode: registries, the user, HA time zone and the Thuis panel config.
-    async fn load_thuis(&mut self, client: &HaClient, cfg: &Config) -> anyhow::Result<()> {
+    /// Dashboard mode: registries, the user, HA time zone and the house config.
+    async fn load_house(&mut self, client: &HaClient, cfg: &Config) -> anyhow::Result<()> {
         let user = client.command(json!({"type": "auth/current_user"})).await?;
         let ha_cfg = client.command(json!({"type": "get_config"})).await?;
         let areas = client
@@ -266,10 +266,12 @@ impl App {
         let url = cfg.url.clone();
         let token = cfg.token.clone();
         let pref = cfg.house_config.clone();
-        let cache = self.cfg_path.with_file_name("thuis.json");
-        let loaded =
-            tokio::task::spawn_blocking(move || thuis_config::load(&url, &token, &pref, &cache))
-                .await??;
+        let panel = cfg.panel_path.clone();
+        let cache = self.cfg_path.with_file_name("house.json");
+        let loaded = tokio::task::spawn_blocking(move || {
+            house_cfg::load(&url, &token, &panel, &pref, &cache)
+        })
+        .await??;
         if !loaded.available.is_empty() {
             self.house_available = loaded.available.iter().map(|s| s.key()).collect();
         }
@@ -279,12 +281,12 @@ impl App {
         }
         let t = loaded.config;
         eprintln!(
-            "[thuis] config {} loaded: {} labels, {} snelknoppen",
+            "[house] config {} loaded: {} labels, {} snelknoppen",
             t["APP_VERSION"].as_str().unwrap_or("?"),
             t["LABELS"].as_object().map(|o| o.len()).unwrap_or(0),
             t["SNEL"].as_array().map(|o| o.len()).unwrap_or(0)
         );
-        self.thuis = Some(t);
+        self.house = Some(t);
         self.sent.clear();
         self.send_home();
         self.load_feeds();
@@ -293,7 +295,7 @@ impl App {
 
     /// Send only the energy section, when it changed since the last send.
     fn send_energy(&mut self) {
-        let Some(t) = &self.thuis else { return };
+        let Some(t) = &self.house else { return };
         let text = Home::new(t, &self.reg, &self.store.raw)
             .energy()
             .to_string();
@@ -309,15 +311,15 @@ impl App {
 
     /// Send the home model sections that changed since the last send.
     fn send_home(&mut self) {
-        let Some(t) = &self.thuis else { return };
+        let Some(t) = &self.house else { return };
         let home = Home::new(t, &self.reg, &self.store.raw);
         let mut sections = home.all();
         let tz = feeds::tz(&self.reg.time_zone);
         if let Some(h) = sections.get_mut("header") {
             h["tz_offset"] = json!(feeds::offset_minutes(&tz, Utc::now()));
         }
-        // "mode" first: the frontend switches to the Thuis layout before the data arrives
-        let mode = json!("thuis");
+        // "mode" first: the frontend switches to the Dashboard layout before the data arrives
+        let mode = json!("design");
         for (k, v) in std::iter::once(("mode", mode)).chain(sections) {
             let text = v.to_string();
             if self.sent.get(k) == Some(&text) {
@@ -336,7 +338,7 @@ impl App {
     /// Forecast and agenda (every 30 min, on connect and on request).
     fn load_feeds(&mut self) {
         self.last_feeds = Instant::now();
-        let (Some(t), Some(client)) = (self.thuis.clone(), self.client.clone()) else {
+        let (Some(t), Some(client)) = (self.house.clone(), self.client.clone()) else {
             return;
         };
         let ipc = self.ipc.clone();
@@ -358,7 +360,7 @@ impl App {
                             &feeds::forecast(&t, &r, &weather, &tz, Utc::now()),
                         );
                     }
-                    Err(e) => eprintln!("[thuis] forecast: {e:#}"),
+                    Err(e) => eprintln!("[house] forecast: {e:#}"),
                 }
             }
             let cals: Vec<String> = t["E"]["calendars"]
@@ -378,15 +380,15 @@ impl App {
                         let _ =
                             ipc.send_json(B_AGENDA, &feeds::agenda(&t, &ev, &tz, Utc::now(), 8));
                     }
-                    Err(e) => eprintln!("[thuis] agenda: {e:#}"),
+                    Err(e) => eprintln!("[house] agenda: {e:#}"),
                 }
             }
         });
     }
 
-    /// Vacuum: set the cleaning mode, then clean a room (segments) or the whole house. Same as Thuis.
+    /// Vacuum: set the cleaning mode, then clean a room (segments) or the whole house. Same as the panel.
     fn robot_run(&self, room: &str, mode: &str) {
-        let (Some(t), Some(client)) = (self.thuis.clone(), self.client.clone()) else {
+        let (Some(t), Some(client)) = (self.house.clone(), self.client.clone()) else {
             self.send_error("Not connected to Home Assistant");
             return;
         };
@@ -484,9 +486,9 @@ impl App {
 
     fn send_layout(&self) {
         match (&self.layout, &self.layout_error) {
-            // The Thuis design does not use the dashboard, so its error is only logged there.
-            (_, Some(err)) if self.thuis.is_some() => {
-                eprintln!("[layout] {err} (Thuis design in use)")
+            // The Dashboard design does not use the dashboard, so its error is only logged there.
+            (_, Some(err)) if self.house.is_some() => {
+                eprintln!("[layout] {err} (Dashboard design in use)")
             }
             (_, Some(err)) => self.send_error(err.clone()),
             (Some(l), None) => {
@@ -522,18 +524,18 @@ impl App {
     async fn on_tick(&mut self) {
         // Between the throttled updates, the energy section alone (only sent when it changed).
         if self.store.raw_dirty
-            && self.thuis.is_some()
+            && self.house.is_some()
             && self.last_energy.elapsed() >= ENERGY_EVERY
         {
             self.last_energy = Instant::now();
             self.send_energy();
         }
-        if (self.store.dirty || (self.store.raw_dirty && self.thuis.is_some()))
+        if (self.store.dirty || (self.store.raw_dirty && self.house.is_some()))
             && self.last_flush.elapsed() >= self.throttle()
         {
             self.flush();
         }
-        if self.thuis.is_some() && self.client.is_some() && self.last_feeds.elapsed() >= FEEDS_EVERY
+        if self.house.is_some() && self.client.is_some() && self.last_feeds.elapsed() >= FEEDS_EVERY
         {
             self.load_feeds();
         }
@@ -642,7 +644,7 @@ impl App {
                     let _ = self.ipc.send_json(B_STATES, &snap);
                 }
                 self.send_settings();
-                if self.thuis.is_some() {
+                if self.house.is_some() {
                     self.sent.clear();
                     self.send_home();
                     self.load_feeds();
@@ -800,7 +802,7 @@ impl App {
                 let old_house = cfg.house_config.clone();
                 if let Some(h) = body["house_config"]
                     .as_str()
-                    .filter(|h| ["", "thuis", "dashboard"].contains(h))
+                    .filter(|h| ["", "panel", "dashboard"].contains(h))
                 {
                     cfg.house_config = h.to_string();
                 }

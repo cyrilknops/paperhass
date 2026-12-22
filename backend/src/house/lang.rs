@@ -1,5 +1,5 @@
-//! Texts of the Thuis design in English and Dutch. The language is `LANG` in the house config
-//! (`en` or `nl`); without it Dutch, as the Thuis panel.
+//! Texts of the Dashboard design in English and Dutch. The language is `LANG` in the house config
+//! (`en` or `nl`); without it Dutch.
 
 use serde_json::Value;
 

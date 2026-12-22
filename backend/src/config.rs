@@ -28,9 +28,13 @@ pub struct Config {
     /// First day of the week in the month view: 1 = Monday (default), 0 = Sunday.
     #[serde(default = "default_week_start")]
     pub week_start: u32,
-    /// House config for the Thuis design: "" = auto (Thuis app first), "thuis" or "dashboard".
+    /// House config for the Dashboard design: "" = auto (custom panel first), "panel" or "dashboard".
     #[serde(default)]
     pub house_config: String,
+    /// Optional: the URL path of your own panel file with the same "house config" block
+    /// (e.g. "/my_panel/panel.js"). Empty: only the PaperHass Dashboard integration.
+    #[serde(default)]
+    pub panel_path: String,
 }
 
 fn default_week_start() -> u32 {

@@ -1,7 +1,7 @@
 import QtQuick
 import "../components"
 
-// One room: all devices (Thuis room sheet) and its climate.
+// One room: all devices and its climate.
 Item {
     id: rs
     readonly property var area: app.findArea(app.roomId)

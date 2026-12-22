@@ -25,12 +25,12 @@ if view.status() != QQuickView.Ready:
     sys.exit(1)
 view.show()
 root = view.rootObject().findChild(object, "paperhass") or view.rootObject()
-steps = [("thuis", {}), ("kamers", {}), ("room", {"roomId": "office"}), ("klimaat", {}), ("energie", {}),
+steps = [("home", {}), ("kamers", {}), ("room", {"roomId": "office"}), ("klimaat", {}), ("energie", {}),
          ("veiligheid", {}), ("calendar", {}), ("calendar", {"calendarMode": "month"}), ("settings", {})]
 if "--classic" in sys.argv:
-    steps = [("thuis", {}), ("calendar", {}), ("settings", {})]
+    steps = [("home", {}), ("calendar", {}), ("settings", {})]
 if "--one" in sys.argv:
-    steps = [("thuis", {})]
+    steps = [("home", {})]
 i = 0
 def shot():
     global i

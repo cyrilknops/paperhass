@@ -1,10 +1,10 @@
 import QtQuick
 import net.asivery.AppLoad 1.0
 import "Util.js" as U
-import "thuis/Tr.js" as Tr
+import "design/Tr.js" as Tr
 import "components"
 import "pages"
-import "thuis"
+import "design"
 
 // PaperHass root. AppLoad needs `signal close` and `function unloading()`.
 Rectangle {
@@ -38,7 +38,7 @@ Rectangle {
     property var status: ({ state: "connecting", message: "", last_update: 0 })
     property string errorText: ""
     property string toastText: ""
-    property string page: "thuis"
+    property string page: "home"
     property string roomId: ""
     property var calEvents: ({ start: "", end: "", events: [] })
     property string calendarMode: "day"        // Agenda: day, week or month
@@ -57,7 +57,7 @@ Rectangle {
     property var kbTarget: null                // TextEdit that receives keys
     property var eventFormDate: null           // day preselected in the event form
 
-    // Thuis home model: one property per section, so a change redraws only that part
+    // home model: one property per section, so a change redraws only that part
     QtObject {
         id: home
         property string mode: ""
@@ -72,7 +72,7 @@ Rectangle {
         property var klimaat: null
         property var veiligheid: null
     }
-    readonly property bool thuis: home.mode === "thuis"
+    readonly property bool design: home.mode === "design"
 
     function send(type, obj) { endpoint.sendMessage(type, obj === undefined ? "" : JSON.stringify(obj)) }
     // Optimistic toggles: a button shows its new state at once. It goes back when the backend reports an
@@ -161,16 +161,16 @@ Rectangle {
         anchors.centerIn: parent
         rotation: app.turned ? app.turnBy : 0
 
-        // ================= Thuis design =================
-        ThuisShell {
-            visible: app.thuis
+        // ================= Dashboard design =================
+        DesignShell {
+            visible: app.design
             anchors { fill: parent; margins: 44 }
         }
 
         // ================= classic (Lovelace) design, v0.1 =================
         Item {
             id: classic
-            visible: !app.thuis
+            visible: !app.design
             anchors.fill: parent
             Rectangle {
                 id: bar
@@ -179,7 +179,7 @@ Rectangle {
                 Row {
                     anchors { left: parent.left; leftMargin: app.pad; verticalCenter: parent.verticalCenter }
                     spacing: app.gap / 2
-                    Btn { text: "Home"; checked: app.page === "thuis" || app.page === "dashboard"; onClicked: app.page = "thuis" }
+                    Btn { text: "Home"; checked: app.page === "home" || app.page === "dashboard"; onClicked: app.page = "home" }
                     Btn { text: "Calendar"; checked: app.page === "calendar" || app.page === "event"; onClicked: app.page = "calendar" }
                     Btn { text: "Settings"; checked: app.page === "settings"; onClicked: { app.page = "settings"; app.send(U.F_GET_SETTINGS) } }
                 }
@@ -211,10 +211,10 @@ Rectangle {
             }
             Item {
                 anchors { top: statusLine.bottom; left: parent.left; right: parent.right; bottom: parent.bottom }
-                DashboardPage { anchors.fill: parent; visible: app.page === "thuis" || app.page === "dashboard" }
-                CalendarPage { anchors.fill: parent; visible: !app.thuis && app.page === "calendar" }
-                EventForm { anchors.fill: parent; visible: !app.thuis && app.page === "event" }
-                SettingsPage { anchors.fill: parent; visible: !app.thuis && app.page === "settings" }
+                DashboardPage { anchors.fill: parent; visible: app.page === "home" || app.page === "dashboard" }
+                CalendarPage { anchors.fill: parent; visible: !app.design && app.page === "calendar" }
+                EventForm { anchors.fill: parent; visible: !app.design && app.page === "event" }
+                SettingsPage { anchors.fill: parent; visible: !app.design && app.page === "settings" }
                 SetupHelp { anchors.fill: parent; visible: app.status.state === "no_config" }
             }
         }

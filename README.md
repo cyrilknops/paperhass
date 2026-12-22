@@ -3,12 +3,13 @@
 Home Assistant on the reMarkable. A native [AppLoad](https://github.com/asivery/rm-appload) app, in landscape,
 with two designs:
 
-- **Thuis** (v0.2): the design of the *Thuis* panel (`thuis_app` integration): greeting, status, "Je bent in" room
-  card from your room tracker, Snelknoppen, the vacuum robot, weather and agenda, and the pages Kamers, Klimaat, Energie and
-  Veiligheid. The config comes from Home Assistant itself (see below).
-- **Classic** (v0.1): any Lovelace dashboard as e-ink tiles. Used when the Thuis panel is not installed.
+- **Dashboard design** (v0.2+): greeting, status, a "You are in" room card from your room tracker, quick buttons, the
+  vacuum robot, weather and agenda, and the pages Rooms, Climate, Energy and Security, in English or Dutch. Its house
+  config comes from the [**PaperHass Dashboard**](https://github.com/cyrilknops/paperhass-dashboard) integration in
+  Home Assistant (see below).
+- **Classic** (v0.1): any Lovelace dashboard as e-ink tiles. Used when Home Assistant has no house config.
 
-![Thuis home screen](docs/screenshots/thuis.png)
+![Dashboard design, home screen](docs/screenshots/design.png)
 
 | Kamers | Klimaat | Veiligheid |
 |---|---|---|
@@ -16,21 +17,10 @@ with two designs:
 
 *Screenshots use sample data (rendered with the desktop mock in `dev/`).*
 
-## Thuis design: one source of truth
+## Set up the Dashboard design
 
-The Thuis panel keeps its house config (labels, Snelknoppen, status entities, vacuum robot …) as constants at the top of
-`/thuis_app/thuis-app.js`. The backend downloads that file from your Home Assistant, cuts out the "house config"
-block and runs it in [boa](https://boajs.dev) (a JavaScript engine in Rust, with no network, DOM or file access, and
-with loop and recursion limits). It then builds the same rooms, labels and counts as the panel: devices per room,
-relay and power lights, KAON devices, "lampen aan", and your room from the room-presence tracker of the person that is
-linked to the token's user. Change Thuis, tap ↻ on the tablet, and the tablet follows. A copy is cached on the tablet
-(`thuis.json`) for an offline start.
-
-## Thuis design without the Thuis app
-
-The Thuis panel (`thuis_app`) is Cyril's own, private Home Assistant integration. For any other house there is
-[**PaperHass Dashboard**](https://github.com/cyrilknops/paperhass-dashboard): a small public integration (HACS) that
-makes the same house config from a setup form, so you need no YAML and no Thuis app:
+Use [**PaperHass Dashboard**](https://github.com/cyrilknops/paperhass-dashboard): a small public integration (HACS) that
+makes the house config from a setup form, so you need no YAML:
 
 1. Install **PaperHass Dashboard** with HACS (custom repository `https://github.com/cyrilknops/paperhass-dashboard`,
    type *Integration*) and restart Home Assistant.
@@ -38,17 +28,24 @@ makes the same house config from a setup form, so you need no YAML and no Thuis 
    weather entity.
 3. *Configure* for the rest: calendars, energy sensors, doors and garage, heating zones, robot vacuum and quick buttons
    (scripts and scenes). Everything is optional: a part you leave empty is not shown.
-4. Install PaperHass **v0.3 or later** on the tablet (below). It downloads the house config with its token.
-
-If Home Assistant has both the Thuis app and PaperHass Dashboard (0.1.1+), PaperHass uses the Thuis app and shows
-**Settings → House config** to switch. If the chosen one is not there, it uses the other one and says so.
+4. Install PaperHass **v0.3.2 or later** on the tablet (below). It downloads the house config with its token.
 
 Rooms and floors come from your Home Assistant areas and floors. "You are in" shows your room when your person has a
 room tracker, for example [Room Presence](https://github.com/cyrilknops/room-presence).
 
-![Thuis home screen in English](docs/screenshots/thuis-en.png)
+![Dashboard design in English](docs/screenshots/design-en.png)
 
 *Sample data, rendered with the desktop mock (`python3 dev/render.py shots --lang=en`).*
+
+## Dashboard design: one source of truth
+
+The integration serves the house config (labels, quick buttons, status entities, vacuum robot …) as JavaScript
+constants at `/paperhass_dashboard/house.js`. The backend downloads that file from your Home Assistant, cuts out the
+"house config" block and runs it in [boa](https://boajs.dev) (a JavaScript engine in Rust, with no network, DOM or
+file access, and with loop and recursion limits). It then builds the rooms, labels and counts: devices per room, relay
+and power lights, "lights on", and your room from the room tracker of the person that is linked to the token's user.
+Change the integration's options, tap ↻ on the tablet, and the tablet follows. A copy is cached on the tablet
+(`house.json`) for an offline start.
 
 ## What it does
 
@@ -113,7 +110,7 @@ Download `paperhass-<version>-rm2.zip` (rM1/rM2) or `-rmpp.zip` (Paper Pro / Mov
 [Releases](https://github.com/cyrilknops/paperhass/releases), or build it (see below). Then:
 
 ```sh
-./scripts/install.sh 10.11.99.1 paperhass-0.3.1-rm2.zip
+./scripts/install.sh 10.11.99.1 paperhass-0.3.2-rm2.zip
 ```
 
 The script copies the app and asks for the HA URL, the dashboard and the token. It writes the config on the tablet
@@ -131,10 +128,14 @@ calendars  = ["calendar.family"]        # shown in the agenda; empty = all calen
 writable   = ["calendar.family"]        # "+ Event" may add to these
 throttle_ms = 2000                      # min. time between two screen updates
 week_start = 1                          # month view: 1 = Monday, 0 = Sunday
-house_config = ""                       # Thuis design: "" = auto (Thuis app first), "thuis" or "dashboard"
+house_config = ""                       # Dashboard design: "" = auto, "panel" or "dashboard"
+panel_path = ""                         # optional: URL path of your own panel file with a house config block
 ```
 
 `dashboard`, `calendars` and `writable` can also be changed on the tablet (Settings page).
+
+Advanced: `panel_path` points to your own panel file in Home Assistant that has the same "house config" block. When
+Home Assistant serves both, **Settings → House config** lets you choose.
 
 ## Development
 
@@ -150,10 +151,11 @@ AppLoad PC emulator: `./scripts/build.sh pc`.
 
 ## Status and known limits
 
-- v0.3: the Thuis design in English or Dutch (`LANG` in the house config), only the tiles that are set up, doors from
+- v0.3.2: the house config comes from PaperHass Dashboard; a custom panel file is optional (`panel_path`).
+- v0.3: the Dashboard design in English or Dutch (`LANG` in the house config), only the tiles that are set up, doors from
   `E.doors`, and the house config is downloaded with the HA token (needed by PaperHass Dashboard).
 - v0.1 runs on a reMarkable 2 with firmware 3.29 (Qt 6.10). v0.2 is tested with unit tests, end-to-end tests
-  against a fake HA (also for the Thuis mode) and the desktop render, turned as on the tablet.
+  against a fake HA (also for the Dashboard mode) and the desktop render, turned as on the tablet.
 - PaperHass has its own on-screen keyboard (QWERTY/AZERTY), and a Type Folio works too. In Settings → Keyboard you can pick the reMarkable keyboard instead; it is only used in portrait, because the reMarkable always draws it in portrait. With the reMarkable keyboard, use **Close keyboard** at the top of the screen to close it.
 - Conditional cards always show their inner card. Templates in markdown cards are not rendered.
 

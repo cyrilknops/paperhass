@@ -1,9 +1,10 @@
-//! The Thuis panel config, read from Home Assistant.
+//! The house config, read from Home Assistant.
 //!
-//! The Thuis panel (`thuis_app` integration) keeps its house config as JS constants at the top of
-//! `/thuis_app/thuis-app.js`. We download that file, cut out the "house config" block and run it in
-//! boa (a JS engine in Rust: no network, no DOM, no file access), then read the constants as JSON.
-//! So the tablet and the Thuis panel always use the same labels, scripts and entities.
+//! The PaperHass Dashboard integration serves the house config as JS constants in
+//! `/paperhass_dashboard/house.js`. We download that file, cut out the "house config" block and
+//! run it in boa (a JS engine in Rust: no network, no DOM, no file access), then read the
+//! constants as JSON. A custom panel file with the same block (`panel_path` in config.toml) works
+//! too. So the tablet and Home Assistant always use the same labels, scripts and entities.
 
 use anyhow::{anyhow, bail, Context, Result};
 use boa_engine::{Context as JsContext, Source as JsSource};
@@ -12,8 +13,7 @@ use serde_json::Value;
 use std::path::Path;
 use std::time::Duration;
 
-pub const PANEL_PATH: &str = "/thuis_app/thuis-app.js";
-/// The PaperHass Dashboard integration's own address (0.1.1+), also served next to the Thuis app.
+/// The PaperHass Dashboard integration's address (0.1.1+).
 pub const OWN_PATH: &str = "/paperhass_dashboard/house.js";
 /// The integration writes `const APP_VERSION = "paperhass-dashboard <version>"`.
 const DASHBOARD_MARK: &str = "paperhass-dashboard";
@@ -62,11 +62,11 @@ const KEYS: &[&str] = &[
 pub fn extract_block(src: &str) -> Result<&str> {
     let start = src
         .find(BLOCK_START)
-        .ok_or_else(|| anyhow!("Thuis panel: 'house config' block not found"))?;
+        .ok_or_else(|| anyhow!("house config: 'house config' block not found"))?;
     let end = src[start..]
         .find(BLOCK_END)
         .map(|e| start + e)
-        .ok_or_else(|| anyhow!("Thuis panel: 'helpers' marker not found"))?;
+        .ok_or_else(|| anyhow!("house config: 'helpers' marker not found"))?;
     Ok(&src[start..end])
 }
 
@@ -91,20 +91,20 @@ pub fn evaluate(src: &str) -> Result<Value> {
     ctx.runtime_limits_mut().set_recursion_limit(512);
     let out = ctx
         .eval(JsSource::from_bytes(script.as_bytes()))
-        .map_err(|e| anyhow!("Thuis config script failed: {e}"))?;
+        .map_err(|e| anyhow!("house config script failed: {e}"))?;
     let text = out
         .to_string(&mut ctx)
-        .map_err(|e| anyhow!("Thuis config: {e}"))?
+        .map_err(|e| anyhow!("house config: {e}"))?
         .to_std_string_escaped();
-    let v: Value = serde_json::from_str(&text).context("Thuis config is not JSON")?;
+    let v: Value = serde_json::from_str(&text).context("house config is not JSON")?;
     if v["E"].is_null() || v["LABELS"].is_null() {
-        bail!("Thuis config is missing E or LABELS");
+        bail!("house config is missing E or LABELS");
     }
     Ok(v)
 }
 
 /// Download a house config file from HA (blocking; call in spawn_blocking). The token is sent along:
-/// the PaperHass Dashboard integration needs it, the Thuis panel's static file ignores it.
+/// the PaperHass Dashboard integration needs it, a static panel file ignores it.
 pub fn download(base_url: &str, token: &str, path: &str) -> Result<String> {
     let url = format!("{}{}", base_url.trim_end_matches('/'), path);
     let agent = ureq::AgentBuilder::new()
@@ -126,8 +126,8 @@ pub fn download(base_url: &str, token: &str, path: &str) -> Result<String> {
 /// Where a house config comes from.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Source {
-    /// The (private) Thuis app panel.
-    Thuis,
+    /// A custom panel file (`panel_path` in config.toml).
+    Panel,
     /// The PaperHass Dashboard integration.
     Dashboard,
 }
@@ -135,20 +135,20 @@ pub enum Source {
 impl Source {
     pub fn key(self) -> &'static str {
         match self {
-            Source::Thuis => "thuis",
+            Source::Panel => "panel",
             Source::Dashboard => "dashboard",
         }
     }
     fn name(self) -> &'static str {
         match self {
-            Source::Thuis => "Thuis app",
+            Source::Panel => "Custom panel",
             Source::Dashboard => "PaperHass Dashboard",
         }
     }
     fn other(self) -> Source {
         match self {
-            Source::Thuis => Source::Dashboard,
-            Source::Dashboard => Source::Thuis,
+            Source::Panel => Source::Dashboard,
+            Source::Dashboard => Source::Panel,
         }
     }
 }
@@ -171,30 +171,30 @@ pub fn is_dashboard(src: &str) -> bool {
         .is_some_and(|l| l.contains(DASHBOARD_MARK))
 }
 
-/// Sort the downloaded files. The integration also serves the Thuis path when the Thuis app is
-/// not there, so a file is told by its APP_VERSION, not by its address.
-pub fn sort(panel: Option<String>, own: Option<String>) -> (Option<String>, Option<String>) {
-    let (mut thuis, mut dash) = (None, own);
-    if let Some(src) = panel {
+/// Sort the downloaded files. A file is told by its APP_VERSION, not by its address: a
+/// `panel_path` can point to a file of the integration too.
+pub fn sort(file: Option<String>, own: Option<String>) -> (Option<String>, Option<String>) {
+    let (mut panel, mut dash) = (None, own);
+    if let Some(src) = file {
         if is_dashboard(&src) {
             dash = dash.or(Some(src));
         } else {
-            thuis = Some(src);
+            panel = Some(src);
         }
     }
-    (thuis, dash)
+    (panel, dash)
 }
 
 /// Pick the config: the chosen one if HA has it, else the other one (with a note).
-/// `pref`: "" = auto (the Thuis app first), "thuis" or "dashboard".
-pub fn choose(pref: &str, thuis: bool, dash: bool) -> Option<(Source, Option<String>)> {
+/// `pref`: "" = auto (the custom panel first), "panel" or "dashboard".
+pub fn choose(pref: &str, panel: bool, dash: bool) -> Option<(Source, Option<String>)> {
     let want = match pref {
         "dashboard" => Some(Source::Dashboard),
-        "thuis" => Some(Source::Thuis),
+        "panel" => Some(Source::Panel),
         _ => None,
     };
     let has = |s: Source| match s {
-        Source::Thuis => thuis,
+        Source::Panel => panel,
         Source::Dashboard => dash,
     };
     match want {
@@ -208,7 +208,7 @@ pub fn choose(pref: &str, thuis: bool, dash: bool) -> Option<(Source, Option<Str
             )),
         )),
         Some(_) => None,
-        None if thuis => Some((Source::Thuis, None)),
+        None if panel => Some((Source::Panel, None)),
         None if dash => Some((Source::Dashboard, None)),
         None => None,
     }
@@ -216,30 +216,42 @@ pub fn choose(pref: &str, thuis: bool, dash: bool) -> Option<(Source, Option<Str
 
 fn cache_file(cache: &Path, s: Source) -> std::path::PathBuf {
     match s {
-        Source::Thuis => cache.to_path_buf(),
-        Source::Dashboard => cache.with_file_name("thuis-dashboard.json"),
+        Source::Panel => cache.with_file_name("house-panel.json"),
+        Source::Dashboard => cache.to_path_buf(),
     }
 }
 
 /// Download both addresses + choose + evaluate, with a cache file per source for offline starts.
-pub fn load(base_url: &str, token: &str, pref: &str, cache: &Path) -> Result<Loaded> {
+pub fn load(
+    base_url: &str,
+    token: &str,
+    panel_path: &str,
+    pref: &str,
+    cache: &Path,
+) -> Result<Loaded> {
     let get = |path: &str| match download(base_url, token, path) {
         Ok(s) => Some(s),
         Err(e) => {
-            eprintln!("[thuis] {e:#}");
+            eprintln!("[house] {e:#}");
             None
         }
     };
-    let (thuis, dash) = sort(get(PANEL_PATH), get(OWN_PATH));
+    let panel_path = panel_path.trim();
+    let panel = if panel_path.is_empty() {
+        None
+    } else {
+        get(panel_path)
+    };
+    let (panel, dash) = sort(panel, get(OWN_PATH));
     let mut available = vec![];
-    if thuis.is_some() {
-        available.push(Source::Thuis);
+    if panel.is_some() {
+        available.push(Source::Panel);
     }
     if dash.is_some() {
         available.push(Source::Dashboard);
     }
-    if let Some((used, note)) = choose(pref, thuis.is_some(), dash.is_some()) {
-        let src = if used == Source::Thuis { thuis } else { dash };
+    if let Some((used, note)) = choose(pref, panel.is_some(), dash.is_some()) {
+        let src = if used == Source::Panel { panel } else { dash };
         match evaluate(src.as_deref().unwrap_or_default()) {
             Ok(v) => {
                 let file = cache_file(cache, used);
@@ -254,17 +266,17 @@ pub fn load(base_url: &str, token: &str, pref: &str, cache: &Path) -> Result<Loa
                     note,
                 });
             }
-            Err(e) => eprintln!("[thuis] {}: {e:#}", used.name()),
+            Err(e) => eprintln!("[house] {}: {e:#}", used.name()),
         }
     }
     // offline (or a broken file): the cache of the chosen source, else of the other one
     let first = choose(pref, true, true)
         .map(|(s, _)| s)
-        .unwrap_or(Source::Thuis);
+        .unwrap_or(Source::Dashboard);
     for s in [first, first.other()] {
         let file = cache_file(cache, s);
         if let Ok(text) = std::fs::read_to_string(&file) {
-            eprintln!("[thuis] using cache {}", file.display());
+            eprintln!("[house] using cache {}", file.display());
             return Ok(Loaded {
                 config: serde_json::from_str(&text)?,
                 used: s,
@@ -273,7 +285,7 @@ pub fn load(base_url: &str, token: &str, pref: &str, cache: &Path) -> Result<Loa
             });
         }
     }
-    bail!("no house config in Home Assistant (Thuis app or PaperHass Dashboard) and no cache")
+    bail!("no house config in Home Assistant (PaperHass Dashboard or custom panel) and no cache")
 }
 
 /// A JS regex exported as {source, flags} → Rust regex.
@@ -290,7 +302,7 @@ pub fn js_regex(v: &Value) -> Option<Regex> {
 mod tests {
     use super::*;
 
-    pub(crate) const SAMPLE: &str = include_str!("../../tests/fixtures/thuis-sample.js");
+    pub(crate) const SAMPLE: &str = include_str!("../../tests/fixtures/panel-sample.js");
 
     #[test]
     fn evaluates_sample_panel() {
@@ -311,7 +323,7 @@ mod tests {
         let dash = "const APP_VERSION = \"paperhass-dashboard 0.1.1\";\n";
         assert!(is_dashboard(dash));
         assert!(!is_dashboard(SAMPLE));
-        // 0.1.0 or no Thuis app: the integration's file on the Thuis path is not a second config
+        // a panel_path that points to the integration's file is not a second config
         let (t, d) = sort(Some(dash.into()), None);
         assert!(t.is_none() && d.is_some());
         let (t, d) = sort(Some(dash.into()), Some(dash.into()));
@@ -323,20 +335,20 @@ mod tests {
 
     #[test]
     fn choice_and_fallback() {
-        assert_eq!(choose("", true, true), Some((Source::Thuis, None)));
+        assert_eq!(choose("", true, true), Some((Source::Panel, None)));
         assert_eq!(choose("", false, true), Some((Source::Dashboard, None)));
         assert_eq!(
             choose("dashboard", true, true),
             Some((Source::Dashboard, None))
         );
-        assert_eq!(choose("thuis", true, true), Some((Source::Thuis, None)));
+        assert_eq!(choose("panel", true, true), Some((Source::Panel, None)));
         let (s, note) = choose("dashboard", true, false).unwrap();
-        assert_eq!(s, Source::Thuis);
+        assert_eq!(s, Source::Panel);
         assert_eq!(
             note.unwrap(),
-            "PaperHass Dashboard is not found in Home Assistant: PaperHass uses Thuis app."
+            "PaperHass Dashboard is not found in Home Assistant: PaperHass uses Custom panel."
         );
-        assert_eq!(choose("thuis", false, false), None);
+        assert_eq!(choose("panel", false, false), None);
         assert_eq!(choose("", false, false), None);
     }
 
@@ -351,10 +363,12 @@ mod tests {
         assert!(evaluate(&src).is_err());
     }
 
-    /// Runs only on a machine that has the real panel file next to the repo (never committed).
+    /// Runs only when PAPERHASS_PANEL_FILE points to a real panel file (never committed).
     #[test]
     fn real_panel_if_present() {
-        let p = concat!(env!("CARGO_MANIFEST_DIR"), "/../../thuis/thuis-app.js");
+        let Ok(p) = std::env::var("PAPERHASS_PANEL_FILE") else {
+            return;
+        };
         let Ok(src) = std::fs::read_to_string(p) else {
             return;
         };

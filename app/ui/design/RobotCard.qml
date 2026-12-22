@@ -1,6 +1,6 @@
 import QtQuick
 
-// Vacuum robot: status, mode choice and rooms (Thuis ROBOT).
+// Vacuum robot: status, mode choice and rooms.
 Card {
     id: rb
     readonly property var r: home.robot || null

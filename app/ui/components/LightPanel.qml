@@ -8,7 +8,7 @@ Item {
     property string title: ""
     visible: entity !== ""
     function open(id, name) { entity = id; title = name || "" }
-    // classic mode: compact states; Thuis mode: the device from the home model
+    // classic mode: compact states; Dashboard mode: the device from the home model
     readonly property var dev: entity ? app.findDevice(entity) : null
     readonly property var s: app.states[entity] || (dev ? { s: dev.on ? "on" : "off", n: dev.name, a: { brightness: dev.brightness ? dev.brightness * 2.55 : undefined } } : undefined)
 
