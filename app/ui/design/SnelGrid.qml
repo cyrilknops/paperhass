@@ -1,6 +1,6 @@
 import QtQuick
 
-// Snelknoppen (Thuis SNEL): scripts with "n toestellen aan".
+// Snelknoppen: scripts with "n toestellen aan".
 Card {
     id: sg
     readonly property var list: home.snel || []

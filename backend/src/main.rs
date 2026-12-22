@@ -3,9 +3,9 @@
 mod app;
 mod config;
 mod ha;
+mod house;
 mod ipc;
 mod protocol;
-mod thuis;
 mod tls;
 
 #[cfg(test)]

@@ -15,7 +15,7 @@ QtObject {
         if (type === 1) {
             reply(100, S.status); reply(101, S.layout); reply(102, S.states); reply(105, S.settings)
             if (Qt.application.arguments.indexOf("--classic") < 0) {
-                reply(107, { section: "mode", data: "thuis" })
+                reply(107, { section: "mode", data: "design" })
                 var only = Qt.application.arguments.filter(function (a) { return a.indexOf("--sections=") === 0 })
                 var allow = only.length ? only[0].slice(11).split(",") : null
                 for (var k in sample.home) if (k !== "mode" && (!allow || allow.indexOf(k) >= 0)) reply(107, { section: k, data: sample.home[k] })

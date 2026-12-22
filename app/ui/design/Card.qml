@@ -1,6 +1,6 @@
 import QtQuick
 
-// White card with a thin black frame, like the Thuis cards (without colour).
+// White card with a thin black frame (no colour).
 Rectangle {
     property bool inverted: false
     color: inverted ? app.ink : "white"

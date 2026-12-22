@@ -21,6 +21,6 @@ pub const B_CAL_EVENTS: u32 = 103; // {"start","end","events":[...]}
 pub const B_CAL_RESULT: u32 = 104; // {"ok":bool,"error"?}
 pub const B_SETTINGS: u32 = 105; // {"dashboard","calendars","writable","available":[{id,name,can_create}]}
 pub const B_ERROR: u32 = 106; // {"message"}
-pub const B_HOME: u32 = 107; // {"section": name, "data": …} Thuis home model, one section per message
+pub const B_HOME: u32 = 107; // {"section": name, "data": …} home model, one section per message
 pub const B_FORECAST: u32 = 108; // [{"day","icon","text","max","min"}]
 pub const B_AGENDA: u32 = 109; // [{"label","events":[{"time","summary","calendar","style","location"}]}]

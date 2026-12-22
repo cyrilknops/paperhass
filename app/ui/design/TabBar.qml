@@ -1,10 +1,10 @@
 import QtQuick
 
-// Thuis · Kamers · Klimaat · Energie · Veiligheid · Agenda, plus the connection status.
+// Home · Kamers · Klimaat · Energie · Veiligheid · Agenda, plus the connection status.
 Item {
     id: tb
     height: 100
-    readonly property var tabs: [["thuis", app.tr("tab_home"), "mdi:home-variant-outline"], ["kamers", app.tr("tab_rooms"), "mdi:floor-plan"],
+    readonly property var tabs: [["home", app.tr("tab_home"), "mdi:home-variant-outline"], ["kamers", app.tr("tab_rooms"), "mdi:floor-plan"],
         ["klimaat", app.tr("tab_climate"), "mdi:thermometer"], ["energie", app.tr("tab_energy"), "mdi:lightning-bolt-outline"],
         ["veiligheid", app.tr("tab_security"), "mdi:shield-home-outline"], ["calendar", app.tr("tab_agenda"), "mdi:calendar-month-outline"]]
 

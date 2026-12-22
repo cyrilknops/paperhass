@@ -1,7 +1,7 @@
 import QtQuick
 import "../pages"
 
-// The Thuis layout: header, tab bar, one page.
+// The Dashboard layout: header, tab bar, one page.
 Item {
     id: shell
     Header { id: header; anchors { top: parent.top; left: parent.left; right: parent.right } }
@@ -9,7 +9,7 @@ Item {
     Item {
         id: body
         anchors { top: tabs.bottom; topMargin: 26; left: parent.left; right: parent.right; bottom: parent.bottom }
-        ThuisTab { anchors.fill: parent; visible: app.page === "thuis" }
+        HomeTab { anchors.fill: parent; visible: app.page === "home" }
         KamersTab { anchors.fill: parent; visible: app.page === "kamers" }
         RoomSheet { anchors.fill: parent; visible: app.page === "room" }
         KlimaatTab { anchors.fill: parent; visible: app.page === "klimaat" }

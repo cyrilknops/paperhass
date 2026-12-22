@@ -1,5 +1,5 @@
 .pragma library
-// Texts of the Thuis design drawn by the QML itself, in English and Dutch.
+// Texts of the Dashboard design drawn by the QML itself, in English and Dutch.
 // The language comes from the backend (section "lang", from LANG in the house config); default Dutch.
 
 var T = {

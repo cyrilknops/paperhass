@@ -1,5 +1,5 @@
-//! The "home model": the Thuis panel's rules, applied in Rust, as ready-to-draw sections.
-//! Port of thuis-app.js (devices, label, isLight, lightsOn, roomOf, _sec_huis, SNEL, ROBOT …).
+//! The "home model": the house config's rules, applied in Rust, as ready-to-draw sections
+//! (devices, label, isLight, lightsOn, roomOf, SNEL, ROBOT …).
 //! The QML only draws these sections; it holds no house logic.
 
 use super::config::js_regex;
@@ -254,7 +254,7 @@ impl<'a> Home<'a> {
     fn tn(&self, key: &str, n: impl std::fmt::Display) -> String {
         tr(self.lang, key).replace("{n}", &n.to_string())
     }
-    /// A configured entity that exists in HA (the tiles of the Thuis design show only these).
+    /// A configured entity that exists in HA (the tiles of the Dashboard design show only these).
     fn has(&self, k: &str) -> bool {
         let id = self.e(k);
         !id.is_empty() && self.s(id).is_some()
@@ -446,7 +446,7 @@ impl<'a> Home<'a> {
         .into()
     }
 
-    /// Relay light (Thuis relayLight): the bulb when reachable, else the relay.
+    /// Relay light: the bulb when reachable, else the relay.
     fn relay_light(&self, r: &Value) -> Option<Value> {
         let relay = r["relay"].as_str().unwrap_or("");
         let relay_state = self.state(relay);
@@ -506,7 +506,7 @@ impl<'a> Home<'a> {
         ids
     }
 
-    /// Thuis `devices(area)`: sorted, lights first, main light on top.
+    /// Panel `devices(area)`: sorted, lights first, main light on top.
     pub fn devices(&self, area: &str) -> Vec<Value> {
         let domains = strs(&self.cfg["ROOM_DOMAINS"]);
         let platforms = strs(&self.cfg["EXCLUDE_PLATFORMS"]);
@@ -609,7 +609,7 @@ impl<'a> Home<'a> {
             + self.power_lights_on(area, ignore)
     }
 
-    /// Thuis `rooms()`: areas without HIDE_AREAS, in AREA_NL order.
+    /// Panel `rooms()`: areas without HIDE_AREAS, in AREA_NL order.
     pub fn rooms(&self) -> Vec<&Area> {
         let order: Vec<&String> = self.cfg["AREA_NL"]
             .as_object()
@@ -883,7 +883,7 @@ impl<'a> Home<'a> {
         json!({"text": if open {self.t("open")} else {self.t("closed")}, "icon": if open {"mdi:garage-open-variant"} else {"mdi:garage-variant"}, "open": open, "entity": self.e("garage")})
     }
 
-    /// "Je bent in": the room of the token's user (tracker), as Thuis.
+    /// "Je bent in": the room of the token's user (tracker).
     pub fn room(&self) -> Value {
         let Some(me) = self.me() else {
             return json!({"kind": "none", "title": self.t("no_person")});
@@ -1132,7 +1132,7 @@ impl<'a> Home<'a> {
     }
 
     pub fn veiligheid(&self) -> Value {
-        // E.doors = [[entity, name], …]; without it the door keys of the Thuis panel.
+        // E.doors = [[entity, name], …]; without it the default door keys.
         let list: Vec<(String, String)> = match self.cfg["E"]["doors"].as_array() {
             Some(d) => d
                 .iter()
@@ -1211,7 +1211,7 @@ pub fn to_map(v: Value) -> Map<String, Value> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::thuis::config::evaluate;
+    use crate::house::config::evaluate;
 
     fn st(id: &str, s: &str, attrs: Value) -> (String, Value) {
         (
@@ -1221,7 +1221,7 @@ mod tests {
     }
 
     fn fixture() -> (Value, Registry, HashMap<String, Value>) {
-        let cfg = evaluate(include_str!("../../tests/fixtures/thuis-sample.js")).unwrap();
+        let cfg = evaluate(include_str!("../../tests/fixtures/panel-sample.js")).unwrap();
         let areas = json!([
             {"area_id": "living_room", "name": "Living", "icon": "mdi:sofa", "floor_id": "main_floor"},
             {"area_id": "kitchen", "name": "Kitchen", "icon": "mdi:chef-hat", "floor_id": "main_floor"},
@@ -1355,7 +1355,7 @@ mod tests {
     #[ignore]
     fn write_english_mock() {
         use crate::ha::calendar::Event;
-        use crate::thuis::feeds;
+        use crate::house::feeds;
         use chrono::{TimeZone, Utc};
         let (_, mut reg, mut st) = fixture();
         let cfg = evaluate(include_str!("../../tests/fixtures/dashboard-sample.js")).unwrap();
@@ -1399,7 +1399,7 @@ mod tests {
                 .map(|(k, v)| (k.to_string(), v))
                 .collect(),
         );
-        home["mode"] = json!("thuis");
+        home["mode"] = json!("design");
         home["header"]["tz_offset"] = json!(60);
         let tz = feeds::tz("Europe/Brussels");
         let now = Utc.with_ymd_and_hms(2026, 12, 7, 15, 30, 0).unwrap();
@@ -1438,7 +1438,7 @@ mod tests {
             ),
         ];
         let text = format!(
-            ".pragma library\n// English sample of the Thuis home model, made by `cargo test write_english_mock -- --ignored`\n// from tests/fixtures/dashboard-sample.js (PaperHass Dashboard). Values are examples.\nvar home = {};\nvar forecast = {};\nvar agenda = {};\n",
+            ".pragma library\n// English sample of the home model, made by `cargo test write_english_mock -- --ignored`\n// from tests/fixtures/dashboard-sample.js (PaperHass Dashboard). Values are examples.\nvar home = {};\nvar forecast = {};\nvar agenda = {};\n",
             home, feeds::forecast(&cfg, &r, "weather.home", &tz, now), feeds::agenda(&cfg, &events, &tz, now, 8)
         );
         let p = concat!(
@@ -1470,7 +1470,7 @@ mod tests {
     }
 
     #[test]
-    fn devices_follow_thuis_rules() {
+    fn devices_follow_panel_rules() {
         let (cfg, reg, st) = fixture();
         let h = Home::new(&cfg, &reg, &st);
         let kitchen = h.devices("kitchen");

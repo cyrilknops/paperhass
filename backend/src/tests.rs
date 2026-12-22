@@ -30,7 +30,7 @@ async fn fake_ha(listener: TcpListener, calls: mpsc::UnboundedSender<Value>) {
     fake_ha_with(listener, calls, None, None).await
 }
 
-/// Accept connections all the time: plain HTTP GETs for the Thuis panel file (like HA's static
+/// Accept connections all the time: plain HTTP GETs for the house config files (like HA's static
 /// path) are answered here; the first other connection is the WebSocket API and is returned.
 async fn accept_ws(
     listener: TcpListener,
@@ -46,7 +46,7 @@ async fn accept_ws(
             };
             let mut buf = [0u8; 64];
             let n = tcp.peek(&mut buf).await.unwrap_or(0);
-            let file = if buf[..n].starts_with(b"GET /thuis_app/") {
+            let file = if buf[..n].starts_with(b"GET /my_panel/") {
                 Some(panel)
             } else if buf[..n].starts_with(b"GET /paperhass_dashboard/") {
                 Some(own)
@@ -69,8 +69,8 @@ async fn accept_ws(
     ws_rx.recv().await.unwrap()
 }
 
-/// Registry and other answers for the Thuis mode.
-fn thuis_answer(m: &Value) -> Option<Value> {
+/// Registry and other answers for the Dashboard mode.
+fn house_answer(m: &Value) -> Option<Value> {
     Some(match m["type"].as_str()? {
         "auth/current_user" => json!({"id": "u1", "name": "Alex"}),
         "get_config" => json!({"time_zone": "Europe/Brussels"}),
@@ -155,7 +155,7 @@ async fn fake_ha_with(
                 .send(send(json!({"id": id, "type": "pong"})))
                 .await
                 .unwrap(),
-            _ => match thuis_answer(&m) {
+            _ => match house_answer(&m) {
                 Some(r) => tx.send(send(ok(r))).await.unwrap(),
                 None => panic!("unexpected {}", m["type"]),
             },
@@ -268,24 +268,24 @@ async fn missing_config_reports_status() {
     assert!(s["message"].as_str().unwrap().contains("cannot read"));
 }
 
-/// Thuis mode end to end: the backend downloads the panel file from the fake HA, runs its config,
+/// Dashboard mode end to end: the backend downloads a custom panel file from the fake HA, runs its config,
 /// reads the registries and sends the home model; a state change updates only the changed sections.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn thuis_mode_flow() {
+async fn design_mode_flow() {
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let port = listener.local_addr().unwrap().port();
     let (calls_tx, mut calls_rx) = mpsc::unbounded_channel();
     tokio::spawn(fake_ha_with(
         listener,
         calls_tx,
-        Some(include_str!("../tests/fixtures/thuis-sample.js")),
+        Some(include_str!("../tests/fixtures/panel-sample.js")),
         None,
     ));
 
-    let dir = std::env::temp_dir().join(format!("paperhass-thuis-{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("paperhass-design-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     let cfg = dir.join("config.toml");
-    std::fs::write(&cfg, format!("url = \"http://127.0.0.1:{port}\"\ntoken = \"secret\"\ndashboard = \"tablet\"\nthrottle_ms = 100\n")).unwrap();
+    std::fs::write(&cfg, format!("url = \"http://127.0.0.1:{port}\"\ntoken = \"secret\"\ndashboard = \"tablet\"\npanel_path = \"/my_panel/panel.js\"\nthrottle_ms = 100\n")).unwrap();
 
     let (a, b) = ipc::socketpair();
     let (backend_tx, backend_rx) = ipc::start(a);
@@ -295,7 +295,7 @@ async fn thuis_mode_flow() {
     front.send(F_HELLO, "");
 
     wait_for(&mut front_rx, B_HOME, |v| {
-        v["section"] == "mode" && v["data"] == "thuis"
+        v["section"] == "mode" && v["data"] == "design"
     })
     .await;
     let floors = wait_for(&mut front_rx, B_HOME, |v| v["section"] == "floors").await;
@@ -306,7 +306,7 @@ async fn thuis_mode_flow() {
     let facts = wait_for(&mut front_rx, B_HOME, |v| v["section"] == "facts").await;
     assert_eq!(facts["data"][0]["value"], "0");
     assert!(
-        dir.join("thuis.json").exists(),
+        dir.join("house-panel.json").exists(),
         "config cached for offline start"
     );
 
@@ -328,7 +328,7 @@ async fn thuis_mode_flow() {
     std::fs::remove_dir_all(dir).ok();
 }
 
-/// Thuis app and PaperHass Dashboard both in HA: the Thuis app by default, the choice in Settings
+/// A custom panel and PaperHass Dashboard both in HA: the custom panel by default, the choice in Settings
 /// switches at once and is saved.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn two_house_configs() {
@@ -338,13 +338,13 @@ async fn two_house_configs() {
     tokio::spawn(fake_ha_with(
         listener,
         calls_tx,
-        Some(include_str!("../tests/fixtures/thuis-sample.js")),
+        Some(include_str!("../tests/fixtures/panel-sample.js")),
         Some(include_str!("../tests/fixtures/dashboard-sample.js")),
     ));
     let dir = std::env::temp_dir().join(format!("paperhass-two-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     let cfg = dir.join("config.toml");
-    std::fs::write(&cfg, format!("url = \"http://127.0.0.1:{port}\"\ntoken = \"secret\"\ndashboard = \"tablet\"\nthrottle_ms = 100\n")).unwrap();
+    std::fs::write(&cfg, format!("url = \"http://127.0.0.1:{port}\"\ntoken = \"secret\"\ndashboard = \"tablet\"\npanel_path = \"/my_panel/panel.js\"\nthrottle_ms = 100\n")).unwrap();
 
     let (a, b) = ipc::socketpair();
     let (backend_tx, backend_rx) = ipc::start(a);
@@ -354,10 +354,10 @@ async fn two_house_configs() {
     front.send(F_HELLO, "");
 
     let s = wait_for(&mut front_rx, B_SETTINGS, |v| {
-        v["house_config_used"] == "thuis"
+        v["house_config_used"] == "panel"
     })
     .await;
-    assert_eq!(s["house_configs"], json!(["thuis", "dashboard"]));
+    assert_eq!(s["house_configs"], json!(["panel", "dashboard"]));
     assert_eq!(s["house_config"], "");
 
     front.send_json(
@@ -372,9 +372,6 @@ async fn two_house_configs() {
     assert!(std::fs::read_to_string(&cfg)
         .unwrap()
         .contains("house_config = \"dashboard\""));
-    assert!(
-        dir.join("thuis-dashboard.json").exists(),
-        "own cache per source"
-    );
+    assert!(dir.join("house.json").exists(), "own cache per source");
     std::fs::remove_dir_all(dir).ok();
 }

@@ -1,4 +1,4 @@
-//! Weather forecast and agenda, formatted like the Thuis panel (Dutch, local time of HA).
+//! Weather forecast and agenda, formatted for the screen (Dutch, local time of HA).
 
 use super::lang::{self, tr};
 use super::model::{day_name, month_short};
@@ -80,7 +80,7 @@ fn hm(s: &str, tz: &Tz) -> String {
         .unwrap_or_default()
 }
 
-/// Events → days with events (Thuis agenda column): "Vandaag", "Woensdag 9 dec", …
+/// Events → days with events: "Vandaag", "Woensdag 9 dec", …
 pub fn agenda(cfg: &Value, events: &[Event], tz: &Tz, now: DateTime<Utc>, days: i64) -> Value {
     let today = now.with_timezone(tz).date_naive();
     let cals = cfg["E"]["calendars"]
@@ -164,10 +164,10 @@ pub fn agenda(cfg: &Value, events: &[Event], tz: &Tz, now: DateTime<Utc>, days: 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::thuis::config::evaluate;
+    use crate::house::config::evaluate;
 
     fn cfg() -> Value {
-        evaluate(include_str!("../../tests/fixtures/thuis-sample.js")).unwrap()
+        evaluate(include_str!("../../tests/fixtures/panel-sample.js")).unwrap()
     }
     fn now() -> DateTime<Utc> {
         // Monday 7 Dec 2026, 16:30 in Brussels

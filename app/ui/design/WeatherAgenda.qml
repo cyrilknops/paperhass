@@ -1,6 +1,6 @@
 import QtQuick
 
-// Weather now + 5 days, then the agenda (Thuis right column).
+// Weather now + 5 days, then the agenda.
 Card {
     id: wa
     readonly property var h: home.header || ({})

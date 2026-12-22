@@ -82,7 +82,7 @@ impl Compact {
 pub struct StateStore {
     pub all: BTreeMap<String, Compact>,
     pub dirty: bool,
-    /// Full states (all attributes), for the Thuis home model.
+    /// Full states (all attributes), for the home model.
     pub raw: HashMap<String, Value>,
     /// Any entity changed since the last home model.
     pub raw_dirty: bool,

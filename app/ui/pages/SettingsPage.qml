@@ -8,7 +8,7 @@ Item {
     property var write: []
     property int weekStart: 1   // 1 = Monday, 0 = Sunday (month view)
     property int turn: 90
-    property string house: ""   // "" = auto (Thuis app first), "thuis" or "dashboard"
+    property string house: ""   // "" = auto (custom panel first), "panel" or "dashboard"
     readonly property bool twoHouses: (app.settings.house_configs || []).length > 1
 
     function copy() {
@@ -37,24 +37,24 @@ Item {
             spacing: app.gap
             Text { text: "Settings"; font.pixelSize: app.fontL; font.bold: true }
 
-            // Only when HA has both: the Thuis app and the PaperHass Dashboard integration
+            // Only when HA has both: a custom panel (panel_path) and the PaperHass Dashboard integration
             Text { visible: sp.twoHouses; text: "House config"; font.pixelSize: app.fontM; font.bold: true }
             Text {
                 visible: sp.twoHouses
                 width: parent.width; wrapMode: Text.Wrap; font.pixelSize: app.fontS - 4; color: app.grey
-                text: "Home Assistant has two: the Thuis app and the PaperHass Dashboard integration. Pick the one for the Thuis design."
+                text: "Home Assistant has two: your custom panel (panel_path) and the PaperHass Dashboard integration. Pick the one for the Dashboard design."
             }
             Row {
                 visible: sp.twoHouses
                 spacing: app.gap
-                Btn { text: "Thuis app"; checked: sp.house !== "dashboard"; onClicked: sp.house = "thuis" }
+                Btn { text: "Custom panel"; checked: sp.house !== "dashboard"; onClicked: sp.house = "panel" }
                 Btn { text: "PaperHass Dashboard"; checked: sp.house === "dashboard"; onClicked: sp.house = "dashboard" }
             }
 
             Text { text: "Dashboard (url_path, for example dashboard-tablet)"; font.pixelSize: app.fontS; color: app.grey }
             Text {
                 width: parent.width; wrapMode: Text.Wrap; font.pixelSize: app.fontS - 4; color: app.grey
-                text: app.thuis ? "Not used now: the Thuis design loads its house config by itself. This dashboard is only for the classic view."
+                text: app.design ? "Not used now: the Dashboard design loads its house config by itself. This dashboard is only for the classic view."
                                 : "The HA dashboard for the classic view. Empty = the default dashboard."
             }
             Field { id: dash; placeholder: "Default dashboard" }

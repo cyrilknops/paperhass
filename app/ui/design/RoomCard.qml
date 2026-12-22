@@ -1,6 +1,6 @@
 import QtQuick
 
-// "Je bent in Bureau": the room of your tracker, its radiator and its lights (Thuis room hero).
+// "Je bent in Bureau": the room of your tracker, its radiator and its lights.
 Card {
     id: rc
     readonly property var r: home.room || ({})
